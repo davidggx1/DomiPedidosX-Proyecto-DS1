@@ -6,7 +6,11 @@ from usuarios.permissions import filtrar_por_sede, rol_requerido
 from usuarios.roles import ADMINISTRADOR, OPERADOR, obtener_rol, obtener_sede
 
 from .models import Combo, ComboSede, EstadoPromocion, Promocion
-from .serializers import ComboSerializer, PromocionSerializer
+from .serializers import ComboImagenSerializer, ComboSerializer, PromocionSerializer
+
+from rest_framework.decorators import action
+from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.response import Response
 
 
 @extend_schema_view(
@@ -99,3 +103,29 @@ class ComboViewSet(viewsets.ModelViewSet):
         instance.activo = False
         instance.save(update_fields=["activo"])
         ComboSede.objects.filter(combo=instance).update(activo=False)
+
+    @action(
+        detail=True,
+        methods=["post", "delete"],
+        url_path="imagen",
+        parser_classes=[MultiPartParser, FormParser],
+    )
+
+    def imagen(self, request, pk=None):
+        """Sube, reemplaza o quita la imagen del combo (la ve el cliente en el menú)."""
+        combo = self.get_object()  # el operador solo alcanza los combos de su sede
+
+        if request.method == "DELETE":
+            if combo.imagen:
+                combo.imagen.delete(save=True)
+            return Response(status=204)
+
+        anterior = combo.imagen.name
+        serializer = ComboImagenSerializer(combo, data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        if anterior and anterior != combo.imagen.name:
+            combo.imagen.storage.delete(anterior)
+
+        url = request.build_absolute_uri(combo.imagen.url)
+        return Response({"id": combo.pk, "imagen": url})

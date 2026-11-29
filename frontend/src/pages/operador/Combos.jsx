@@ -61,13 +61,17 @@ export default function Combos() {
     setRecarga((valor) => valor + 1)
   }
 
-  function alGuardar(combo, fueEdicion) {
-    setMensaje({
-      tipo: 'exito',
-      texto: fueEdicion
-        ? `Se guardaron los cambios de ${combo.nombre}. Aplican a las compras que se hagan desde ahora.`
-        : `Se creó el combo ${combo.nombre}.`,
-    })
+  function alGuardar(combo, fueEdicion, avisoImagen) {
+    setMensaje(
+      avisoImagen
+        ? { tipo: 'aviso', texto: avisoImagen }
+        : {
+            tipo: 'exito',
+            texto: fueEdicion
+              ? `Se guardaron los cambios de ${combo.nombre}. Aplican a las compras que se hagan desde ahora.`
+              : `Se creó el combo ${combo.nombre}.`,
+          },
+    )
     setEditando(null)
     recargar()
   }
@@ -154,6 +158,13 @@ export default function Combos() {
                     key={combo.id}
                     className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-borde bg-fondo px-3 py-2"
                   >
+                    {combo.imagen && (
+                      <img
+                        src={combo.imagen}
+                        alt=""
+                        className="size-16 shrink-0 rounded-lg bg-superficie-alta object-contain"
+                      />
+                    )}
                     <div className="min-w-0 flex-1">
                       <p className="font-medium">
                         {combo.nombre}{' '}

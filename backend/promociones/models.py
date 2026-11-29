@@ -5,6 +5,12 @@ Depende de: menu, sedes.
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
+import os
+import uuid
+
+def ruta_imagen_combo(instance, filename):
+    extension = os.path.splitext(filename)[1].lower()
+    return f"combos/{uuid.uuid4().hex}{extension}"
 
 
 class Combo(models.Model):
@@ -15,6 +21,7 @@ class Combo(models.Model):
     activo = models.BooleanField(default=True)
     fecha_inicio = models.DateField()
     fecha_vencimiento = models.DateField()
+    imagen = models.ImageField(upload_to=ruta_imagen_combo, blank=True)
 
     class Meta:
         constraints = [

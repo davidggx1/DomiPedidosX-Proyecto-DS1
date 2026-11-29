@@ -8,9 +8,9 @@ import Alerta from '../../components/ui/Alerta.jsx'
 import Boton from '../../components/ui/Boton.jsx'
 import CampoTexto from '../../components/ui/CampoTexto.jsx'
 import Selector from '../../components/ui/Selector.jsx'
-import { formatearPrecio } from '../../utils/formato.js'
 import { guardarSede, leerSedeGuardada } from '../../utils/sedeElegida.js'
 import IconoCategoria from '../../components/menu/IconoCategoria.jsx'
+import TarjetaCombo from '../../components/menu/TarjetaCombo.jsx'
 
 const TODAS = 'todas'
 const CATEGORIA_COMBOS = 'combos'
@@ -277,79 +277,18 @@ export default function Menu() {
 
           {mostrarCombos && (
             <section aria-labelledby="categoria-combos">
-                <div className="flex items-center gap-3">
-                  <IconoCategoria nombre="combo" className="size-9 text-texto" />
+              <div className="mb-5 flex items-center gap-3">
+                <IconoCategoria nombre="combo" className="size-9 text-texto" />
+                <div className="w-fit">
                   <h2 id="categoria-combos" className="text-2xl font-bold">
                     Combos y promociones
                   </h2>
+                  <span aria-hidden="true" className="mt-1 block h-0.5 w-full rounded-full bg-[#e11d2e]" />
                 </div>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              </div>
+              <div className="flex flex-col gap-5">
                 {combos.map((combo) => (
-                  <article
-                    key={combo.id}
-                    className="flex flex-col justify-between gap-3 rounded-xl border border-borde bg-superficie p-4"
-                  >
-                    <div className="space-y-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className="text-lg font-bold">{combo.nombre}</h3>
-                        {Number(combo.ahorro) > 0 && (
-                          <span className="rounded-full bg-exito/15 px-2.5 py-0.5 text-xs font-semibold text-exito">
-                            Ahorras {formatearPrecio(combo.ahorro)}
-                          </span>
-                        )}
-                      </div>
-
-                      {combo.descripcion && (
-                        <p className="text-sm text-texto-suave">{combo.descripcion}</p>
-                      )}
-
-                      {combo.productos_incluidos?.length > 0 && (
-                        <ul className="space-y-0.5 rounded-lg bg-fondo px-3 py-2 text-xs text-texto-suave">
-                          {combo.productos_incluidos.map((item) => (
-                            <li key={item.producto_id}>
-                              • {item.cantidad}× {item.nombre}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-
-                      {combo.condicion && (
-                        <p className="text-xs text-texto-suave">Condición: {combo.condicion}</p>
-                      )}
-
-                      {combo.cupo_restante !== null && combo.disponible && (
-                        <p className="text-xs font-medium text-aviso">
-                          Quedan {combo.cupo_restante} disponibles hoy
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="flex items-center justify-between gap-3 border-t border-borde pt-3">
-                      <div>
-                        {Number(combo.suma_individual) > Number(combo.precio) && (
-                          <p className="text-xs text-texto-suave line-through">
-                            {formatearPrecio(combo.suma_individual)}
-                          </p>
-                        )}
-                        <p className="text-lg font-bold text-marca">
-                          {formatearPrecio(combo.precio)}
-                        </p>
-                      </div>
-
-                      <Boton
-                        type="button"
-                        variante="primario"
-                        disabled={!combo.disponible}
-                        onClick={() => agregarCombo(combo)}
-                      >
-                        {combo.disponible ? 'Agregar combo' : 'No disponible'}
-                      </Boton>
-                    </div>
-
-                    {!combo.disponible && combo.motivo_no_disponible && (
-                      <p className="text-xs text-error">{combo.motivo_no_disponible}</p>
-                    )}
-                  </article>
+                  <TarjetaCombo key={combo.id} combo={combo} alAgregar={agregarCombo} />
                 ))}
               </div>
             </section>

@@ -9,7 +9,7 @@ from menu.models import Producto
 
 from . import combos, cupos
 from .models import Combo, ComboProducto, ComboSede, Promocion, TipoDescuento
-
+from menu.serializers import validar_imagen
 
 class PromocionSerializer(serializers.ModelSerializer):
     """HU-84: promoción de una sede.
@@ -136,6 +136,16 @@ class ComboProductoSerializer(serializers.Serializer):
     producto = serializers.PrimaryKeyRelatedField(queryset=Producto.objects.select_related("categoria"))
     cantidad = serializers.IntegerField(min_value=1, max_value=50)
 
+class ComboImagenSerializer(serializers.ModelSerializer):
+    imagen = serializers.ImageField(required=True, allow_empty_file=False)
+
+    class Meta:
+        model = Combo
+        fields = ["id", "imagen"]
+        read_only_fields = ["id"]
+
+    def validate_imagen(self, archivo):
+        return validar_imagen(archivo)  # JPG o PNG, máximo 2 MB
 
 class ComboSerializer(serializers.ModelSerializer):
     """HU-85: combo de una sede (productos agrupados a un precio especial).
@@ -160,16 +170,24 @@ class ComboSerializer(serializers.ModelSerializer):
     cupo_max_diario = serializers.IntegerField(required=False, allow_null=True, write_only=True)
     usos_hoy = serializers.SerializerMethodField()
     cupo_restante = serializers.SerializerMethodField()
+    imagen = serializers.SerializerMethodField()
 
     class Meta:
         model = Combo
         fields = [
             "id", "sede", "sede_id", "sede_nombre", "nombre", "descripcion", "condicion",
-            "precio", "fecha_inicio", "fecha_vencimiento", "activo",
+            "precio", "fecha_inicio", "fecha_vencimiento", "imagen", "activo",
             "productos", "productos_detalle", "suma_individual", "ahorro",
             "disponible", "motivo_no_disponible",
             "cupo_max_diario", "usos_hoy", "cupo_restante",
         ]
+
+    def get_imagen(self, combo):
+        if not combo.imagen:
+            return None
+        request = self.context.get("request")
+        url = combo.imagen.url
+        return request.build_absolute_uri(url) if request else url    
 
     # --- lectura (se calcula una vez por combo y se reutiliza) ---
 
