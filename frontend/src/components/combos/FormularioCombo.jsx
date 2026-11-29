@@ -1,5 +1,5 @@
-import { useEffect, useId, useState } from 'react'
-import { actualizarCombo, crearCombo } from '../../api/combos.js'
+import { useEffect, useId, useRef, useState } from 'react'
+import { actualizarCombo, crearCombo, quitarImagenCombo, subirImagenCombo } from '../../api/combos.js'
 import { interpretarError } from '../../api/errores.js'
 import { listarSedes } from '../../api/sedes.js'
 import { ROLES } from '../../auth/roles.js'
@@ -12,6 +12,7 @@ import {
   sumaIndividual,
   validarCombo,
 } from '../../utils/combos.js'
+import { validarImagen } from '../../utils/imagenCombo.js'
 import Alerta from '../ui/Alerta.jsx'
 import Boton from '../ui/Boton.jsx'
 import CampoTexto from '../ui/CampoTexto.jsx'
@@ -26,6 +27,49 @@ export default function FormularioCombo({ combo = null, productos, alGuardar, al
   const [errorGeneral, setErrorGeneral] = useState(null)
   const [guardando, setGuardando] = useState(false)
   const idDescripcion = useId()
+
+    // Imagen que verá el cliente en el menú (opcional).
+  const [archivo, setArchivo] = useState(null)
+  const [vistaPrevia, setVistaPrevia] = useState(null)
+  const [quitarActual, setQuitarActual] = useState(false)
+  const [errorImagen, setErrorImagen] = useState(null)
+  const entradaImagen = useRef(null)
+
+  // Libera la vista previa cuando cambia o el formulario se cierra.
+  useEffect(() => {
+    return () => {
+      if (vistaPrevia) URL.revokeObjectURL(vistaPrevia)
+    }
+  }, [vistaPrevia])
+
+  const imagenMostrada = vistaPrevia ?? (combo?.imagen && !quitarActual ? combo.imagen : null)
+
+  function elegirImagen(evento) {
+    const elegido = evento.target.files?.[0]
+    if (!elegido) return
+    const error = validarImagen(elegido)
+    if (error) {
+      setErrorImagen(error)
+      evento.target.value = ''
+      return
+    }
+    setErrorImagen(null)
+    setQuitarActual(false)
+    setArchivo(elegido)
+    setVistaPrevia(URL.createObjectURL(elegido))
+  }
+
+  function limpiarSeleccion() {
+    setArchivo(null)
+    setVistaPrevia(null)
+    if (entradaImagen.current) entradaImagen.current.value = ''
+  }
+
+  function quitarImagen() {
+    setErrorImagen(null)
+    if (archivo) limpiarSeleccion()
+    else if (combo?.imagen) setQuitarActual(true)
+  }
 
   // El administrador elige la sede al crear; el operador siempre crea en la suya.
   const { usuario } = useAuth()
@@ -102,11 +146,23 @@ export default function FormularioCombo({ combo = null, productos, alGuardar, al
       const guardado = editando
         ? await actualizarCombo(combo.id, cuerpo)
         : await crearCombo(cuerpo)
+
+      // La imagen viaja aparte (multipart). Si falla, el combo ya quedó guardado.
+      let avisoImagen = null
+      try {
+        if (archivo) await subirImagenCombo(guardado.id, archivo)
+        else if (quitarActual) await quitarImagenCombo(guardado.id)
+      } catch (errorSubida) {
+        const { general, campos } = interpretarError(errorSubida)
+        avisoImagen = `El combo se guardó, pero la imagen no se pudo actualizar: ${campos.imagen ?? general}`
+      }
+
       if (!editando) {
         setDatos(datosInicialesCombo(null))
         setSedeId('')
+        limpiarSeleccion()
       }
-      alGuardar(guardado, editando)
+      alGuardar(guardado, editando, avisoImagen)
     } catch (error) {
       const { general, campos } = interpretarError(error)
       setErrores(campos)
@@ -161,6 +217,32 @@ export default function FormularioCombo({ combo = null, productos, alGuardar, al
           onChange={cambiar}
           className="w-full rounded-lg border border-borde bg-fondo p-2.5 text-texto"
         />
+      </div>
+
+            <div className="flex flex-col gap-2">
+        <label htmlFor="imagen-combo" className="text-sm font-medium">
+          Imagen del combo
+        </label>
+        {imagenMostrada && (
+          <div className="flex items-center gap-3 rounded-lg border border-borde bg-[#17151a] p-2">
+            <img src={imagenMostrada} alt="Vista previa del combo" className="h-24 w-auto rounded object-contain" />
+            <Boton variante="peligro" onClick={quitarImagen}>
+              Quitar imagen
+            </Boton>
+          </div>
+        )}
+        <input
+          id="imagen-combo"
+          ref={entradaImagen}
+          type="file"
+          accept="image/png,image/jpeg"
+          onChange={elegirImagen}
+          className="text-sm text-texto-suave file:mr-3 file:rounded-lg file:border file:border-borde file:bg-superficie-alta file:px-3 file:py-2 file:text-texto"
+        />
+        <p className="text-xs text-texto-suave">
+          JPG o PNG, máximo 2 MB. Es la que ve el cliente en el menú; sin imagen se usa un collage de los productos.
+        </p>
+        {errorImagen && <p className="text-sm text-error">{errorImagen}</p>}
       </div>
 
       <fieldset className="flex flex-col gap-2">
