@@ -86,6 +86,15 @@ class SedeResumenSerializer(serializers.ModelSerializer):
         model = Sede
         fields = ["id", "nombre", "direccion", "barrio"]
 
+def _url_imagen(producto, request):
+    """Misma regla que ProductoMenuSerializer.get_imagen: archivo subido o URL externa."""
+    if producto is None:
+        return None
+    if producto.imagen:
+        url = producto.imagen.url
+        return request.build_absolute_uri(url) if request else url
+    return producto.imagen_url or None
+
 class ComboMenuSerializer(serializers.ModelSerializer):
     """HU-65: combo vigente expuesto en el menú público de una sede."""
 
@@ -95,6 +104,7 @@ class ComboMenuSerializer(serializers.ModelSerializer):
     disponible = serializers.SerializerMethodField()
     motivo_no_disponible = serializers.SerializerMethodField()
     cupo_restante = serializers.SerializerMethodField()
+    imagen = serializers.SerializerMethodField()
 
     class Meta:
         model = Combo
@@ -104,6 +114,8 @@ class ComboMenuSerializer(serializers.ModelSerializer):
             "descripcion",
             "condicion",
             "precio",
+            "fecha_vencimiento",
+            "imagen",
             "productos_incluidos",
             "suma_individual",
             "ahorro",
@@ -111,6 +123,13 @@ class ComboMenuSerializer(serializers.ModelSerializer):
             "motivo_no_disponible",
             "cupo_restante",
         ]
+
+    def get_imagen(self, combo):
+        if not combo.imagen:
+            return None
+        request = self.context.get("request")
+        url = combo.imagen.url
+        return request.build_absolute_uri(url) if request else url    
 
     def _info(self, combo):
         cache = self.context.setdefault("_cache_combos_menu", {})
@@ -128,11 +147,14 @@ class ComboMenuSerializer(serializers.ModelSerializer):
         return cache[combo.pk]
 
     def get_productos_incluidos(self, combo):
+        request = self.context.get("request")
+        productos = {ci.producto_id: ci.producto for ci in combo.productos_incluidos.all()}
         return [
             {
                 "producto_id": item["producto"],
                 "nombre": item["nombre"],
                 "cantidad": item["cantidad"],
+                "imagen": _url_imagen(productos.get(item["producto"]), request),
             }
             for item in self._info(combo)[0]
         ]

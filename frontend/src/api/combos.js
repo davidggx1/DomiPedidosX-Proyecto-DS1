@@ -21,3 +21,15 @@ export async function actualizarCombo(id, datos) {
 export async function desactivarCombo(id) {
   await api.delete(`/combos/${id}/`)
 }
+
+// Sube o reemplaza la imagen del combo (multipart). `archivo` es un File.
+export async function subirImagenCombo(id, archivo) {
+  const datos = new FormData()
+  datos.append('imagen', archivo)
+  const { data } = await api.post(`/combos/${id}/imagen/`, datos)
+  return data
+}
+
+export async function quitarImagenCombo(id) {
+  await api.delete(`/combos/${id}/imagen/`)
+}
