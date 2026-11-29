@@ -11,9 +11,21 @@
 // Los precios llegan del backend como texto ("20000.00"); aquí se suman como números.
 
 // Cada cliente tiene su propio carrito en el navegador. Sin cliente no hay carrito.
+// Carrito de quien todavía no inició sesión: puede ver el menú y armar el pedido;
+// al entrar con su cuenta de cliente, ese carrito pasa a ser el suyo.
+export const CLAVE_CARRITO_INVITADO = 'domipedidosx.carrito.invitado'
+
 export function claveCarrito(usuario) {
-  if (usuario?.rol !== 'cliente' || !usuario.email) return null
+  if (!usuario) return CLAVE_CARRITO_INVITADO
+  if (usuario.rol !== 'cliente' || !usuario.email) return null
   return `domipedidosx.carrito.${usuario.email.toLowerCase()}`
+}
+
+// Al iniciar sesión, qué carrito se usa si el visitante ya había armado uno:
+// gana el del visitante (lo acaba de armar para comprar) y hay que subirlo.
+export function carritoAlIniciarSesion(invitado, local, servidor) {
+  if (invitado?.lineas?.length > 0) return { carrito: invitado, subirLocal: true }
+  return elegirCarritoInicial(local, servidor)
 }
 
 // HU-21: al iniciar sesión, qué carrito se usa. Si el servidor tiene productos, gana el
