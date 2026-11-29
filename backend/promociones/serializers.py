@@ -160,6 +160,14 @@ class ComboSerializer(serializers.ModelSerializer):
         queryset=Sede.objects.filter(activa=True), required=False, write_only=True
     )
     sede_id = serializers.SerializerMethodField()
+    sedes = serializers.PrimaryKeyRelatedField(
+        queryset=Sede.objects.filter(activa=True),
+        many=True,
+        required=False,
+        allow_empty=False,
+        write_only=True,
+    )
+    sedes_ids = serializers.SerializerMethodField()    
     sede_nombre = serializers.SerializerMethodField()
     productos = ComboProductoSerializer(many=True, write_only=True, required=False)
     productos_detalle = serializers.SerializerMethodField()
@@ -175,7 +183,8 @@ class ComboSerializer(serializers.ModelSerializer):
     class Meta:
         model = Combo
         fields = [
-            "id", "sede", "sede_id", "sede_nombre", "nombre", "descripcion", "condicion",
+            "id", "sede", "sede_id", "sede_nombre","sedes",
+            "sedes_ids", "nombre", "descripcion", "condicion",
             "precio", "fecha_inicio", "fecha_vencimiento", "imagen", "activo",
             "productos", "productos_detalle", "suma_individual", "ahorro",
             "disponible", "motivo_no_disponible",
@@ -193,9 +202,11 @@ class ComboSerializer(serializers.ModelSerializer):
 
     def _combo_sede(self, combo):
         sede_operador = self.context.get("sede")
-        enlaces = list(combo.sedes_disponibles.all())
+        enlaces = sorted(combo.sedes_disponibles.all(), key=lambda e: e.sede_id)
         if sede_operador is not None:
             enlaces = [e for e in enlaces if e.sede_id == sede_operador.pk] or enlaces
+        # Una sede quitada del combo (enlace inactivo) no se muestra mientras haya otra activa.
+        enlaces = [e for e in enlaces if e.activo] or enlaces
         return enlaces[0] if enlaces else None
 
     def _estado(self, combo):
@@ -213,7 +224,11 @@ class ComboSerializer(serializers.ModelSerializer):
         return self._estado(combo)[0].sede_id
 
     def get_sede_nombre(self, combo):
-        return self._estado(combo)[0].sede.nombre
+        nombres = sorted(e.sede.nombre for e in combo.sedes_disponibles.all() if e.activo)
+        return ", ".join(nombres) or self._estado(combo)[0].sede.nombre
+
+    def get_sedes_ids(self, combo):
+        return sorted(e.sede_id for e in combo.sedes_disponibles.all() if e.activo)
 
     def get_productos_detalle(self, combo):
         return [
@@ -277,28 +292,44 @@ class ComboSerializer(serializers.ModelSerializer):
         def actual(campo):
             return data[campo] if campo in data else getattr(instancia, campo, None)
 
-        # Sede
+        # Sedes
+        usuario = self.context["request"].user
+        es_admin = obtener_rol(usuario) == ADMINISTRADOR
+        if "sede" in data:  # forma antigua: una sola sede
+            data.setdefault("sedes", [data.pop("sede")])
+        data.pop("sede", None)
+
         if instancia is None:
-            usuario = self.context["request"].user
-            if obtener_rol(usuario) == ADMINISTRADOR:
-                if data.get("sede") is None:
-                    raise serializers.ValidationError({"sede": "Elige la sede del combo."})
+            if es_admin:
+                if not data.get("sedes"):
+                    raise serializers.ValidationError({"sedes": "Elige al menos una sede para el combo."})
             else:
                 sede_operador = obtener_sede(usuario)
                 if sede_operador is None:
                     raise serializers.ValidationError({"sede": "Tu cuenta no tiene una sede asignada."})
-                data["sede"] = sede_operador
+                data["sedes"] = [sede_operador]
             if "productos" not in data:
                 raise serializers.ValidationError({"productos": "Agrega los productos del combo."})
-            sede = data["sede"]
+            sedes = data["sedes"]
         else:
-            if "sede" in data and data["sede"].pk != self._combo_sede(instancia).sede_id:
-                raise serializers.ValidationError({"sede": "No se puede mover un combo a otra sede."})
-            sede = self._combo_sede(instancia).sede
-            if instancia.sedes_disponibles.exclude(sede=sede).exists():
-                raise serializers.ValidationError(
-                    "Este combo también está en otras sedes y no se puede editar desde aquí."
-                )
+            enlace_actual = self._combo_sede(instancia)
+            if es_admin:
+                sedes = data.get("sedes") or [
+                    e.sede for e in instancia.sedes_disponibles.all() if e.activo
+                ] or [enlace_actual.sede]
+            else:
+                pedidas = {s.pk for s in data.get("sedes", [])}
+                if pedidas and pedidas != {enlace_actual.sede_id}:
+                    raise serializers.ValidationError(
+                        {"sedes": "Solo el administrador puede cambiar las sedes de un combo."}
+                    )
+                data.pop("sedes", None)
+                sede = enlace_actual.sede
+                if instancia.sedes_disponibles.filter(activo=True).exclude(sede=sede).exists():
+                    raise serializers.ValidationError(
+                        "Este combo también está en otras sedes y solo el administrador puede editarlo."
+                    )
+                sedes = [sede]
 
         # Vigencia
         inicio, fin = actual("fecha_inicio"), actual("fecha_vencimiento")
@@ -327,7 +358,7 @@ class ComboSerializer(serializers.ModelSerializer):
         nombre = actual("nombre")
         if nombre:
             repetidos = Combo.objects.filter(
-                sedes_disponibles__sede=sede, nombre__iexact=nombre.strip()
+                sedes_disponibles__sede__in=sedes, nombre__iexact=nombre.strip()
             )
             if instancia:
                 repetidos = repetidos.exclude(pk=instancia.pk)
@@ -348,17 +379,18 @@ class ComboSerializer(serializers.ModelSerializer):
 
     @transaction.atomic
     def create(self, validated_data):
-        sede = validated_data.pop("sede")
+        sedes = validated_data.pop("sedes")
         lineas = validated_data.pop("productos")
         cupo = validated_data.pop("cupo_max_diario", None)
         combo = Combo.objects.create(**validated_data)
         self._guardar_productos(combo, lineas)
-        ComboSede.objects.create(combo=combo, sede=sede, cupo_max_diario=cupo)
+        for sede in sedes:
+            ComboSede.objects.create(combo=combo, sede=sede, cupo_max_diario=cupo)
         return combo
 
     @transaction.atomic
     def update(self, instance, validated_data):
-        validated_data.pop("sede", None)
+        sedes = validated_data.pop("sedes", None)
         lineas = validated_data.pop("productos", None)
         tiene_cupo = "cupo_max_diario" in validated_data
         cupo = validated_data.pop("cupo_max_diario", None)
@@ -367,14 +399,33 @@ class ComboSerializer(serializers.ModelSerializer):
         instance.save()
         if lineas is not None:
             self._guardar_productos(instance, lineas)
-        enlace = instance.sedes_disponibles.get()
-        cambios = []
-        if tiene_cupo:
-            enlace.cupo_max_diario = cupo
-            cambios.append("cupo_max_diario")
-        if "activo" in validated_data:
-            enlace.activo = validated_data["activo"]
-            cambios.append("activo")
-        if cambios:
-            enlace.save(update_fields=cambios)
+
+        enlaces = {e.sede_id: e for e in instance.sedes_disponibles.all()}
+        if sedes is not None:
+            elegidas = {s.pk for s in sedes}
+            for sede in sedes:
+                enlace = enlaces.get(sede.pk)
+                if enlace is None:
+                    ComboSede.objects.create(combo=instance, sede=sede, cupo_max_diario=cupo)
+                else:
+                    enlace.activo = True
+                    if tiene_cupo:
+                        enlace.cupo_max_diario = cupo
+                    enlace.save()
+            # Una sede quitada queda inactiva (no se borra: hay consumos de cupo que la referencian).
+            for sede_id, enlace in enlaces.items():
+                if sede_id not in elegidas and enlace.activo:
+                    enlace.activo = False
+                    enlace.save(update_fields=["activo"])
+        else:
+            # Reactivar un combo desactivado devuelve sus sedes.
+            reactivar = validated_data.get("activo") is True and not any(
+                e.activo for e in enlaces.values()
+            )
+            for enlace in enlaces.values():
+                if reactivar:
+                    enlace.activo = True
+                if tiene_cupo and enlace.activo:
+                    enlace.cupo_max_diario = cupo
+                enlace.save()
         return instance
