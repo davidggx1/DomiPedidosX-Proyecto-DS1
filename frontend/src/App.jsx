@@ -63,13 +63,17 @@ export default function App() {
         <Route path="guia-estilo" element={<GuiaEstilo />} />
         <Route path="no-autorizado" element={<NoAutorizado />} />
 
-        <Route element={<RutaProtegida roles={[ROLES.CLIENTE]} />}>
+        {/* Menú público: un visitante ve el menú y arma su carrito; para confirmar inicia sesión */}
+        <Route element={<RutaProtegida roles={[ROLES.CLIENTE]} permitirInvitado />}>
           <Route path="menu" element={<Menu />} />
+          <Route path="carrito" element={<Carrito />} />
+        </Route>
+
+        <Route element={<RutaProtegida roles={[ROLES.CLIENTE]} />}>
           <Route path="direcciones" element={<Direcciones />} />
           <Route path="mis-pedidos" element={<MisPedidos />} />
           <Route path="mis-pedidos/:id" element={<SeguimientoPedido />} />
           <Route path="perfil" element={<Perfil />} />
-          <Route path="carrito" element={<Carrito />} />
           <Route path="checkout" element={<ConfirmarPedido />} />
         </Route>
 

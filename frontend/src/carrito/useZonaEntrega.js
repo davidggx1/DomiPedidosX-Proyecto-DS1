@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { listarDirecciones } from '../api/direcciones.js'
 import { validarCoberturaDireccion } from '../api/sedes.js'
+import { useAuth } from '../auth/useAuth.js'
 
 // Datos de la zona donde cae la dirección principal del cliente (o la primera):
 // el pedido mínimo (HU-57) y la tarifa de domicilio (HU-22), de la sede del carrito.
@@ -8,8 +9,12 @@ import { validarCoberturaDireccion } from '../api/sedes.js'
 // el carrito no bloquea nada, no inventa un domicilio y el backend valida al confirmar.
 export function useZonaEntrega(sedeId) {
   const [zona, setZona] = useState(null)
+  // Un visitante sin sesión no tiene direcciones: el domicilio y el mínimo se ven al confirmar
+  const { usuario } = useAuth()
+  const esCliente = usuario?.rol === 'cliente'
 
   useEffect(() => {
+    if (!esCliente) return undefined
     let activo = true
     listarDirecciones()
       .then((data) => {
@@ -30,7 +35,8 @@ export function useZonaEntrega(sedeId) {
     return () => {
       activo = false
     }
-  }, [sedeId])
+  }, [sedeId, esCliente])
 
-  return { pedidoMinimo: zona?.pedidoMinimo ?? null, tarifaDomicilio: zona?.tarifaDomicilio ?? null }
+  const datos = esCliente ? zona : null
+  return { pedidoMinimo: datos?.pedidoMinimo ?? null, tarifaDomicilio: datos?.tarifaDomicilio ?? null }
 }

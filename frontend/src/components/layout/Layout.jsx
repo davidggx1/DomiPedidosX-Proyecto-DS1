@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, Outlet, useNavigate } from 'react-router-dom'
 import AlertasInventarioProvider from '../../alertas/AlertasInventarioProvider.jsx'
 import { useAuth } from '../../auth/useAuth.js'
-import { ENLACES_POR_ROL, ETIQUETA_ROL, ROLES } from '../../auth/roles.js'
+import { ENLACES_INVITADO, ENLACES_POR_ROL, ETIQUETA_ROL, ROLES } from '../../auth/roles.js'
 import { useCarrito } from '../../carrito/useCarrito.js'
 import AvisosRepartidor from '../repartidor/AvisosRepartidor.jsx'
 import BotonTema from './BotonTema.jsx'
@@ -16,7 +16,8 @@ export default function Layout() {
   const [menuAbierto, setMenuAbierto] = useState(false)
   const { articulos } = useCarrito()
 
-  const enlaces = usuario ? (ENLACES_POR_ROL[usuario.rol] ?? []) : []
+  const enlaces = usuario ? (ENLACES_POR_ROL[usuario.rol] ?? []) : ENLACES_INVITADO
+  const conCarrito = !usuario || usuario.rol === ROLES.CLIENTE
 
   function manejarCerrarSesion() {
     cerrarSesion()
@@ -56,40 +57,46 @@ export default function Layout() {
               </p>
             )}
             <BotonTema />
-            {usuario ? (
-              <>
-                {usuario.rol === ROLES.CLIENTE && (
-                  <Link
-                    to="/carrito"
-                    aria-label={`Carrito, ${articulos} ${articulos === 1 ? 'producto' : 'productos'}`}
-                    className="flex min-h-11 rounded-full border border-sobre-encabezado/40 px-4 text-sm font-medium transition-colors hover:bg-sobre-encabezado/10 items-center gap-2"
-                  >
-                    Carrito
-                    <span className="rounded-full bg-acento px-2 text-xs font-bold text-sobre-acento">{articulos}</span>
-                  </Link>
-                )}
-                <button type="button" onClick={manejarCerrarSesion} className="min-h-11 rounded-full border border-sobre-encabezado/40 px-4 text-sm font-medium transition-colors hover:bg-sobre-encabezado/10">
-                  Cerrar sesión
-                </button>
-                {enlaces.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setMenuAbierto((abierto) => !abierto)}
-                    aria-expanded={menuAbierto}
-                    aria-controls="menu-principal"
-                    className="min-h-11 rounded-full border border-sobre-encabezado/40 px-4 text-sm font-medium transition-colors hover:bg-sobre-encabezado/10 sm:hidden"
-                  >
-                    {menuAbierto ? 'Cerrar menú' : 'Menú'}
-                  </button>
-                )}
-              </>
-            ) : (
+            {conCarrito && (
               <Link
-                to="/login"
-                className="flex min-h-11 items-center rounded-full bg-sobre-encabezado px-4 text-sm font-semibold text-encabezado transition-opacity hover:opacity-90"
+                to="/carrito"
+                aria-label={`Carrito, ${articulos} ${articulos === 1 ? 'producto' : 'productos'}`}
+                className="flex min-h-11 rounded-full border border-sobre-encabezado/40 px-4 text-sm font-medium transition-colors hover:bg-sobre-encabezado/10 items-center gap-2"
               >
-                Iniciar sesión
+                Carrito
+                <span className="rounded-full bg-acento px-2 text-xs font-bold text-sobre-acento">{articulos}</span>
               </Link>
+            )}
+            {usuario ? (
+              <button type="button" onClick={manejarCerrarSesion} className="min-h-11 rounded-full border border-sobre-encabezado/40 px-4 text-sm font-medium transition-colors hover:bg-sobre-encabezado/10">
+                Cerrar sesión
+              </button>
+            ) : (
+              <>
+                <Link
+                  to="/registro"
+                  className="hidden min-h-11 items-center rounded-full border border-sobre-encabezado/40 px-4 text-sm font-medium transition-colors hover:bg-sobre-encabezado/10 sm:flex"
+                >
+                  Crear cuenta
+                </Link>
+                <Link
+                  to="/login"
+                  className="flex min-h-11 items-center rounded-full bg-sobre-encabezado px-4 text-sm font-semibold text-encabezado transition-opacity hover:opacity-90"
+                >
+                  Iniciar sesión
+                </Link>
+              </>
+            )}
+            {usuario && enlaces.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setMenuAbierto((abierto) => !abierto)}
+                aria-expanded={menuAbierto}
+                aria-controls="menu-principal"
+                className="min-h-11 rounded-full border border-sobre-encabezado/40 px-4 text-sm font-medium transition-colors hover:bg-sobre-encabezado/10 sm:hidden"
+              >
+                {menuAbierto ? 'Cerrar menú' : 'Menú'}
+              </button>
             )}
           </div>
         </div>

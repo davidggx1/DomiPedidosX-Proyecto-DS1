@@ -3,6 +3,8 @@ import {
   actualizarCantidad,
   agregarLinea,
   bloqueosPorInsumo,
+  CLAVE_CARRITO_INVITADO,
+  carritoAlIniciarSesion,
   claveCarrito,
   cantidadArticulos,
   claveVariante,
@@ -170,7 +172,7 @@ describe('un carrito por cuenta', () => {
   })
 
   it('sin sesión o con otro rol no hay carrito', () => {
-    expect(claveCarrito(null)).toBeNull()
+    expect(claveCarrito(null)).toBe(CLAVE_CARRITO_INVITADO)
     expect(claveCarrito({ rol: 'operador', email: 'op@correo.com' })).toBeNull()
   })
 })
@@ -281,5 +283,21 @@ describe('elegirCarritoInicial (HU-21)', () => {
 
   it('si los dos están vacíos no sube nada', () => {
     expect(elegirCarritoInicial(vacio, vacio)).toEqual({ carrito: vacio, subirLocal: false })
+  })
+})
+
+describe('carrito del visitante al iniciar sesión', () => {
+  const linea = { id: 'a', producto: { id: 1 }, cantidad: 1, precio_unitario: '10000' }
+  const vacio = { sedeId: null, lineas: [], promocion: null }
+
+  it('gana el carrito que armó como visitante y se sube al servidor', () => {
+    const invitado = { sedeId: 2, lineas: [linea], promocion: null }
+    const servidor = { sedeId: 1, lineas: [{ ...linea, id: 'b' }] }
+    expect(carritoAlIniciarSesion(invitado, vacio, servidor)).toEqual({ carrito: invitado, subirLocal: true })
+  })
+
+  it('si no armó nada, se usa el carrito guardado de su cuenta', () => {
+    const servidor = { sedeId: 1, lineas: [linea], promocion: null }
+    expect(carritoAlIniciarSesion(vacio, vacio, servidor).carrito.lineas).toEqual([linea])
   })
 })
