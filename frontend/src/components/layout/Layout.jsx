@@ -42,12 +42,7 @@ export default function Layout() {
       <header className="bg-encabezado text-sobre-encabezado shadow-sm">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <Link to="/" className="flex items-center gap-2 rounded-lg" aria-label="DomiPedidosX, inicio">
-            <span
-              aria-hidden="true"
-              className="flex size-9 items-center justify-center rounded-xl bg-logo font-titulo text-lg font-extrabold text-sobre-logo"
-            >
-              D
-            </span>
+            <img src="/logo-192.png" alt="" aria-hidden="true" width="36" height="36" className="size-9" />
             <span className="font-titulo text-lg font-bold sm:text-xl">
               DomiPedidos<span className="text-acento">X</span>
             </span>
