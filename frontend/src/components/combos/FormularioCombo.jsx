@@ -16,7 +16,6 @@ import { validarImagen } from '../../utils/imagenCombo.js'
 import Alerta from '../ui/Alerta.jsx'
 import Boton from '../ui/Boton.jsx'
 import CampoTexto from '../ui/CampoTexto.jsx'
-import Selector from '../ui/Selector.jsx'
 
 // HU-85 · Crear o editar un combo. Sin `combo` es uno nuevo.
 // `productos` es la lista del menú (activos). alGuardar(combo, fueEdicion) se llama al guardar.
@@ -71,14 +70,14 @@ export default function FormularioCombo({ combo = null, productos, alGuardar, al
     else if (combo?.imagen) setQuitarActual(true)
   }
 
-  // El administrador elige la sede al crear; el operador siempre crea en la suya.
+  // El administrador elige las sedes (varias) al crear y al editar; el operador siempre usa la suya.
   const { usuario } = useAuth()
-  const debeElegirSede = !editando && usuario?.rol === ROLES.ADMINISTRADOR
+  const esAdmin = usuario?.rol === ROLES.ADMINISTRADOR
   const [sedes, setSedes] = useState([])
-  const [sedeId, setSedeId] = useState('')
+  const [sedeIds, setSedeIds] = useState(() => (combo?.sedes_ids ?? []).map(String))
 
   useEffect(() => {
-    if (!debeElegirSede) return undefined
+    if (!esAdmin) return undefined
     let activo = true
     listarSedes()
       .then((lista) => {
@@ -88,7 +87,14 @@ export default function FormularioCombo({ combo = null, productos, alGuardar, al
     return () => {
       activo = false
     }
-  }, [debeElegirSede])
+  }, [esAdmin])
+
+  function alternarSede(id, marcado) {
+    setSedeIds((actuales) =>
+      marcado ? [...actuales, id] : actuales.filter((actual) => actual !== id),
+    )
+    quitarError('sedes')
+  }
 
   function quitarError(nombre) {
     setErrores((actuales) => {
@@ -132,7 +138,7 @@ export default function FormularioCombo({ combo = null, productos, alGuardar, al
     setErrorGeneral(null)
 
     const erroresLocales = validarCombo(datos, productos)
-    if (debeElegirSede && !sedeId) erroresLocales.sede = 'Elige la sede del combo.'
+    if (esAdmin && sedeIds.length === 0) erroresLocales.sedes = 'Elige al menos una sede.'
     setErrores(erroresLocales)
     if (Object.keys(erroresLocales).length > 0) {
       setErrorGeneral('Revisa los campos marcados.')
@@ -142,7 +148,12 @@ export default function FormularioCombo({ combo = null, productos, alGuardar, al
     setGuardando(true)
     try {
       const cuerpo = armarCuerpoCombo(datos)
-      if (debeElegirSede) cuerpo.sede = Number(sedeId)
+      // Solo las sedes activas: una sede desactivada que el combo aún tenga no se puede reenviar.
+      if (esAdmin) {
+        cuerpo.sedes = sedeIds
+          .filter((id) => sedes.some((sede) => String(sede.id) === id))
+          .map(Number)
+      }
       const guardado = editando
         ? await actualizarCombo(combo.id, cuerpo)
         : await crearCombo(cuerpo)
@@ -159,14 +170,14 @@ export default function FormularioCombo({ combo = null, productos, alGuardar, al
 
       if (!editando) {
         setDatos(datosInicialesCombo(null))
-        setSedeId('')
+        setSedeIds([])
         limpiarSeleccion()
       }
       alGuardar(guardado, editando, avisoImagen)
     } catch (error) {
       const { general, campos } = interpretarError(error)
       setErrores(campos)
-      setErrorGeneral(campos.sede ?? campos.non_field_errors ?? general)
+      setErrorGeneral(campos.sedes ?? campos.sede ?? campos.non_field_errors ?? general)
     } finally {
       setGuardando(false)
     }
@@ -178,21 +189,29 @@ export default function FormularioCombo({ combo = null, productos, alGuardar, al
 
       {errorGeneral && <Alerta tipo="error" titulo={errorGeneral} />}
 
-      {debeElegirSede && (
-        <Selector
-          etiqueta="Sede"
-          opciones={[
-            { valor: '', etiqueta: 'Elige una sede…' },
-            ...sedes.map((sede) => ({ valor: String(sede.id), etiqueta: sede.nombre })),
-          ]}
-          requerido
-          value={sedeId}
-          onChange={(evento) => {
-            setSedeId(evento.target.value)
-            quitarError('sede')
-          }}
-          error={errores.sede}
-        />
+      {esAdmin && (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="text-sm font-medium">Sedes donde se ofrece *</legend>
+          {sedes.length === 0 ? (
+            <p className="text-sm text-texto-suave">Cargando sedes…</p>
+          ) : (
+            <ul className="flex flex-col gap-1 rounded-lg border border-borde bg-fondo p-2">
+              {sedes.map((sede) => (
+                <li key={sede.id}>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={sedeIds.includes(String(sede.id))}
+                      onChange={(evento) => alternarSede(String(sede.id), evento.target.checked)}
+                    />
+                    {sede.nombre}
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+          {errores.sedes && <p className="text-sm text-error">{errores.sedes}</p>}
+        </fieldset>
       )}
 
       <CampoTexto
@@ -326,7 +345,7 @@ export default function FormularioCombo({ combo = null, productos, alGuardar, al
         etiqueta="Cupo diario de usos"
         name="cupo_max_diario"
         inputMode="numeric"
-        ayuda="Máximo de unidades del combo por día. Vacío = sin límite. Se reinicia a las 00:00."
+        ayuda="Máximo de unidades del combo por día en cada sede. Vacío = sin límite. Se reinicia a las 00:00."
         value={datos.cupo_max_diario}
         onChange={cambiar}
         error={errores.cupo_max_diario}
