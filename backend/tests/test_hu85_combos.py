@@ -116,7 +116,7 @@ def test_el_administrador_debe_elegir_sede(sede, hamburguesa, papas):
     admin = _personal(ADMINISTRADOR, "admin@correo.com", sede)
     api = _api(admin)
     sin_sede = _crear(api, hamburguesa, papas)
-    assert sin_sede.status_code == 400 and "sede" in sin_sede.data
+    assert sin_sede.status_code == 400 and "sedes" in sin_sede.data
     otra = _sede("Norte")
     con_sede = _crear(api, hamburguesa, papas, sede=otra.pk)
     assert con_sede.status_code == 201
