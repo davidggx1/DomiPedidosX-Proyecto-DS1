@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import { ErrorInicioSesion, autenticar } from '../api/auth.js'
 import { interpretarError } from '../api/errores.js'
 import { useAuth } from '../auth/useAuth.js'
 import { ETIQUETA_ROL, ROLES, rutaInicio } from '../auth/roles.js'
 import { consumirAvisoSesionExpirada } from '../auth/sesionGuardada.js'
+import { destinoTrasLogin, leerVolverA } from '../auth/volverA.js'
 import Alerta from '../components/ui/Alerta.jsx'
 import Boton from '../components/ui/Boton.jsx'
 import CampoTexto from '../components/ui/CampoTexto.jsx'
@@ -17,12 +18,16 @@ const SEGUNDOS_AVISO_DESPERTAR = 5
 // Un solo formulario: el backend dice si la cuenta es de cliente o de personal y su rol.
 export default function Login() {
   const { usuario, iniciarSesion, iniciarSesionSimulada } = useAuth()
-  const navegar = useNavigate()
   const [credenciales, setCredenciales] = useState({ email: '', password: '' })
   const [error, setError] = useState(null)
   const [enviando, setEnviando] = useState(false)
   const [tardando, setTardando] = useState(false)
   const [sesionExpirada] = useState(consumirAvisoSesionExpirada)
+  // Llegó desde "Confirmar pedido" con un carrito armado sin sesión
+  const [confirmandoPedido] = useState(() => leerVolverA() === '/checkout')
+  // A dónde va al entrar. Se fija junto con la sesión (en el mismo render) para que la
+  // redirección de abajo no lo mande a la página de su rol antes de volver al pedido.
+  const [destino, setDestino] = useState(null)
 
   useEffect(() => {
     if (!enviando) return undefined
@@ -31,12 +36,12 @@ export default function Login() {
   }, [enviando])
 
   if (usuario) {
-    return <Navigate to={rutaInicio(usuario.rol)} replace />
+    return <Navigate to={destino ?? rutaInicio(usuario.rol)} replace />
   }
 
   function entrarComo(rol) {
+    setDestino(destinoTrasLogin(rol, rutaInicio(rol)))
     iniciarSesionSimulada(rol)
-    navegar(rutaInicio(rol))
   }
 
   function cambiar(evento) {
@@ -55,8 +60,8 @@ export default function Login() {
     setEnviando(true)
     try {
       const sesion = await autenticar(credenciales.email, credenciales.password)
+      setDestino(destinoTrasLogin(sesion.usuario.rol, rutaInicio(sesion.usuario.rol)))
       iniciarSesion(sesion)
-      navegar(rutaInicio(sesion.usuario.rol), { replace: true })
     } catch (fallo) {
       setError(
         fallo instanceof ErrorInicioSesion
@@ -73,6 +78,11 @@ export default function Login() {
     <div className="mx-auto flex max-w-md flex-col gap-4">
       <h1 className="text-2xl font-bold">Iniciar sesión</h1>
 
+      {confirmandoPedido && !sesionExpirada && (
+        <Alerta tipo="info" titulo="Inicia sesión para confirmar tu pedido">
+          Tu carrito queda guardado. Si aún no tienes cuenta, créala y luego vuelve a iniciar sesión.
+        </Alerta>
+      )}
       {sesionExpirada && (
         <Alerta tipo="info" titulo="Tu sesión expiró">
           Vuelve a iniciar sesión para continuar.
