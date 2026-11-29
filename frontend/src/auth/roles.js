@@ -16,6 +16,9 @@ export const ETIQUETA_ROL = {
   [ROLES.ADMINISTRADOR]: 'Administrador',
 }
 
+// Quien no ha iniciado sesión ve el menú público y su carrito (botón del encabezado).
+export const ENLACES_INVITADO = [{ ruta: '/menu', texto: 'Menú' }]
+
 // Opciones de navegación que ve cada rol. La primera es su página de inicio.
 export const ENLACES_POR_ROL = {
   [ROLES.CLIENTE]: [
