@@ -1,17 +1,62 @@
 # DomiPedidosX
 
-Aplicación web para la gestión de pedidos de restaurantes, desarrollada como proyecto académico para la asignatura **Desarrollo de Software I**.
+Aplicación web para la gestión de pedidos a domicilio de una cadena de restaurantes con varias sedes, desarrollada como proyecto académico para la asignatura **Desarrollo de Software I** (Universidad del Valle, 2026-II).
 
-El proyecto utiliza una arquitectura con frontend y backend separados:
+> **Estado:** producto final terminado. Todas las historias de usuario MUST, SHOULD y COULD están implementadas, probadas y desplegadas. Las HU marcadas WON'T (HU-51 chat con el repartidor, HU-52 y HU-53 calificaciones) quedaron en el backlog como mejoras futuras.
 
-- **Frontend:** React, Vite, Axios y Tailwind CSS.
-- **Backend:** Python, Django, Django REST Framework y autenticación con JWT (SimpleJWT).
-- **Base de datos:** PostgreSQL local para desarrollo y Supabase para producción.
-- **Control de versiones:** Git y GitHub.
+**App desplegada:** https://domipedidosx.onrender.com · **API (Swagger):** https://domipedidosx-api.onrender.com/api/docs/
 
-> **Estado actual:** el backend tiene los 30 modelos del diseño repartidos en 6 apps de Django (`sedes`, `usuarios`, `menu`, `inventario`, `promociones` y `pedidos`), con sus migraciones, pruebas y CI. El frontend tiene su estructura inicial. Las funcionalidades del sistema se desarrollan durante los sprints.
+> El plan gratis de Render duerme el backend tras 15 minutos sin uso: la primera visita puede tardar cerca de un minuto en responder.
 
-Documentación técnica del backend: [`docs/README.md`](docs/README.md). Despliegue en la nube (Render y Supabase): [`docs/despliegue.md`](docs/despliegue.md). Normas de contribución: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+## Contenido
+
+- [Funcionalidades](#funcionalidades)
+- [Tecnologías](#tecnologías)
+- [Documentación](#documentación)
+- [1. Requisitos previos](#1-requisitos-previos) a [5. Ejecutar el proyecto](#5-ejecutar-el-proyecto-durante-el-desarrollo): instalación local
+- [6. Estructura del repositorio](#6-estructura-del-repositorio)
+- [7. Buenas prácticas de Git](#7-buenas-prácticas-de-git)
+- [8. Archivos que no deben subirse](#8-archivos-que-no-deben-subirse-a-github) · [9. Solución de problemas](#9-solución-de-problemas)
+- [10. Pruebas](#10-pruebas) · [11. Despliegue](#11-despliegue) · [12. Mejoras futuras](#12-mejoras-futuras)
+
+## Funcionalidades
+
+El sistema tiene cinco roles; cada uno entra por el mismo inicio de sesión y ve solo su parte.
+
+| Rol | Qué puede hacer |
+|---|---|
+| **Cliente** | Ver el menú de cada sede sin iniciar sesión, personalizar productos (tamaño, adiciones, ingredientes que quita), armar el carrito (guardado en el servidor, el mismo en cualquier dispositivo), aplicar cupones y combos, registrar direcciones en el mapa con validación de cobertura, confirmar el pedido con pago simulado, seguirlo en tiempo real con la ubicación del repartidor, cancelarlo antes de que entre a cocina y repetir pedidos anteriores. |
+| **Operador de sede** | Aprobar los pedidos que llegan en tiempo real, crear pedidos por teléfono o en mostrador, gestionar menú, inventario, promociones y combos de su sede, asignar repartidores, ver el mapa de entregas en curso y la capacidad de la franja. |
+| **Cocina** | Tablero de comandas (Recibido → En preparación → Listo para despacho), ver qué repartidor viene por cada pedido, reportar productos agotados y cancelar por error de cocina. |
+| **Repartidor** | Marcar su disponibilidad, ver sus entregas asignadas, avisar la llegada a la sede, avanzar la entrega (recogido, en camino, entregado), registrar el cobro en efectivo y consultar su historial con el dinero cobrado. |
+| **Administrador** | Gestionar sedes, horarios, zonas de cobertura (polígonos), capacidad por franja, personal y cuentas, clientes y notificaciones; ver el panel de indicadores del día y los reportes de ventas, tiempos y patrones de demanda, exportables a CSV. |
+
+Además: correos transaccionales (registro, restablecer contraseña, confirmación y cancelación), vencimiento automático de pedidos sin aprobar, asignación automática de repartidor y protección contra fuerza bruta en el inicio de sesión.
+
+## Tecnologías
+
+| Capa | Tecnologías |
+|---|---|
+| Frontend | React 19, Vite 8, React Router, Axios, Tailwind CSS 4, Leaflet (mapas) |
+| Backend | Python 3.14, Django 5.2, Django REST Framework, SimpleJWT, drf-spectacular (Swagger) |
+| Tiempo real | Django Channels + Daphne (WebSockets), Redis |
+| Tareas asíncronas | Celery (worker y beat) con Redis |
+| Base de datos | PostgreSQL (local en desarrollo, Supabase en producción) |
+| Pruebas | pytest, pytest-django, pytest-bdd (Gherkin), Vitest, ESLint |
+| Despliegue | Render (backend, frontend y Redis), Supabase (base de datos y fotos), Brevo (correo), GitHub Actions (CI) |
+
+## Documentación
+
+| Documento | Contenido |
+|---|---|
+| [`docs/README.md`](docs/README.md) | Estructura del backend: apps, modelos y convenciones |
+| [`docs/arquitectura.md`](docs/arquitectura.md) | Diagrama de arquitectura y cómo se comunican las piezas en producción |
+| [`docs/api.md`](docs/api.md) | Documentación de la API: Swagger, Postman y autenticación |
+| [`docs/tareas-asincronas.md`](docs/tareas-asincronas.md) | Celery, Redis, correos y vencimiento de pedidos |
+| [`docs/despliegue.md`](docs/despliegue.md) | Manual de despliegue en Render, Supabase y Brevo, paso a paso |
+| [`docs/seguridad.md`](docs/seguridad.md) | Medidas de seguridad: límite de intentos de login, decoradores y configuración de producción |
+| [`docs/pruebas/casos-de-prueba.md`](docs/pruebas/casos-de-prueba.md) | Casos de prueba con resultados y evidencias, escenarios Gherkin y defectos |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Flujo de trabajo del equipo, commits y migraciones |
 
 ---
 
@@ -241,7 +286,15 @@ python backend/manage.py check
 python backend/manage.py migrate
 ```
 
-Al terminar, tu base debe tener 39 tablas: 9 de Django y 30 propias del proyecto.
+Al terminar, tu base debe tener 46 tablas: 9 de Django y 37 propias del proyecto.
+
+Para tener datos de ejemplo (administrador, roles, sedes, categorías y productos):
+
+```bash
+python backend/manage.py seed_datos
+```
+
+Se puede ejecutar varias veces sin duplicar nada. Crea el administrador `admin@domipedidosx.local`; la contraseña se puede indicar con `--admin-password` o con la variable `SEED_ADMIN_PASSWORD`. **Solo para bases locales**, nunca contra Supabase.
 
 Si cambias un modelo, la migración va en el mismo Pull Request. Las reglas de migraciones están en [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
@@ -255,7 +308,7 @@ pytest
 cd ..
 ```
 
-Deben pasar antes de abrir un Pull Request. GitHub Actions las ejecuta de nuevo automáticamente en cada PR.
+Deben pasar antes de abrir un Pull Request. GitHub Actions las ejecuta de nuevo automáticamente en cada PR. Más detalle en la sección [10. Pruebas](#10-pruebas).
 
 ### 3.8. Ejecutar el servidor de desarrollo
 
@@ -277,6 +330,8 @@ python backend/manage.py createsuperuser
 
 El inicio de sesión del sistema usa el **correo electrónico** como identificador. Para detener el servidor, presiona `Ctrl + C`.
 
+`runserver` también atiende los WebSockets (pedidos y seguimiento en tiempo real). En desarrollo **no hace falta Redis ni Celery**: si `REDIS_URL` está vacío, los mensajes en tiempo real usan memoria y las tareas (correos) se ejecutan en el momento. Con `EMAIL_BACKEND` de consola, los correos se imprimen en la terminal.
+
 ---
 
 ## 4. Configurar el frontend
@@ -297,6 +352,8 @@ npm ci
 Si `npm ci` informa que falta o no coincide el archivo de bloqueo, no lo elimines ni lo regeneres automáticamente: informa al equipo para revisar el estado del repositorio.
 
 ### 4.2. Ejecutar el frontend
+
+El frontend se conecta al backend en `http://127.0.0.1:8000/api`. Si tu backend corre en otra dirección, copia `frontend/.env.example` como `frontend/.env` y cambia `VITE_API_URL`.
 
 ```bash
 npm run dev
@@ -324,7 +381,13 @@ Para ejecutar el análisis estático del código:
 npm run lint
 ```
 
-Ambos comandos deben terminar sin errores.
+Para ejecutar las pruebas del frontend (Vitest):
+
+```bash
+npm test
+```
+
+Los tres comandos deben terminar sin errores; el CI también los ejecuta en cada PR.
 
 ---
 
@@ -336,9 +399,8 @@ El backend y el frontend se ejecutan en terminales separadas.
 2. Inicia Django con `python backend/manage.py runserver`.
 3. Abre otra terminal y entra en la carpeta `frontend/`.
 4. Ejecuta `npm run dev`.
-5. Accede a la dirección local de Vite desde el navegador.
-
-El frontend y el backend todavía deben conectarse mediante Axios cuando se implementen los endpoints de la API.
+5. Accede a la dirección local de Vite desde el navegador (normalmente http://localhost:5173/).
+6. Inicia sesión con el administrador del `seed_datos`, o regístrate como cliente desde «Crear cuenta». El menú se puede ver sin iniciar sesión.
 
 ---
 
@@ -351,13 +413,16 @@ DomiPedidosX-Proyecto-DS1/
 │   ├── ISSUE_TEMPLATE/bug.md
 │   └── PULL_REQUEST_TEMPLATE.md
 ├── backend/
-│   ├── config/                   # Configuración del proyecto Django
-│   ├── sedes/
-│   ├── usuarios/
-│   ├── menu/
-│   ├── inventario/
-│   ├── promociones/
-│   ├── pedidos/
+│   ├── config/                   # Configuración de Django (settings, urls, ASGI, Celery)
+│   ├── sedes/                    # Sedes, horarios, zonas de cobertura y capacidad
+│   ├── usuarios/                 # Cuentas, roles, clientes, personal, carrito guardado
+│   ├── menu/                     # Categorías, productos, tamaños, adiciones e ingredientes
+│   ├── inventario/               # Existencias por sede y alertas
+│   ├── promociones/              # Cupones y combos
+│   ├── pedidos/                  # Pedidos, estados, entregas, WebSockets y reportes
+│   ├── tests/                    # Pruebas del backend
+│   │   └── features/             # Criterios de aceptación en Gherkin (.feature)
+│   ├── build.sh / start.sh       # Comandos de build e inicio en Render
 │   ├── manage.py
 │   ├── pytest.ini
 │   ├── requirements.txt
@@ -365,16 +430,21 @@ DomiPedidosX-Proyecto-DS1/
 ├── frontend/
 │   ├── public/
 │   ├── src/
+│   │   ├── api/                  # Llamadas a la API (Axios) y WebSockets
+│   │   ├── components/           # Componentes reutilizables por módulo
+│   │   ├── pages/                # Páginas por rol (cliente, operador, cocina, repartidor, admin)
+│   │   └── utils/                # Lógica pura, con sus pruebas (*.test.js)
+│   ├── .env.example
 │   ├── package.json
 │   ├── package-lock.json
 │   └── vite.config.js
-├── docs/
+├── docs/                         # Documentación técnica (ver la sección Documentación)
+│   └── pruebas/                  # Casos de prueba y evidencias
+├── render.yaml                   # Blueprint de despliegue en Render
 ├── .gitignore
 ├── CONTRIBUTING.md
 └── README.md
 ```
-
-La estructura evolucionará conforme se incorporen los componentes React, los endpoints de la API y la documentación.
 
 ---
 
@@ -519,9 +589,42 @@ Si la política de ejecución de PowerShell impide activar el entorno, puedes ut
 
 ---
 
-## 10. Próximos pasos
+## 10. Pruebas
 
-- Implementar los endpoints de la API por historia de usuario.
-- Conectar React con Django mediante Axios.
-- Ampliar las pruebas conforme avance cada sprint.
-- Configurar el despliegue (Render y Supabase, ver docs/despliegue.md).
+| Suite | Herramienta | Comando |
+|---|---|---|
+| Backend (unitarias, API e integración) | pytest + pytest-django | `cd backend && pytest` |
+| Criterios de aceptación (Gherkin, en español) | pytest-bdd | `cd backend && pytest tests/test_bdd_*.py -v` |
+| Frontend (unitarias) | Vitest | `cd frontend && npm test` |
+| Calidad del frontend | ESLint y build de Vite | `cd frontend && npm run lint && npm run build` |
+
+- Más de 1.300 pruebas en el backend y más de 300 en el frontend.
+- Los escenarios Gherkin de `backend/tests/features/` cubren el flujo principal Cliente → Cocina → Repartidor, el pedido mínimo, la cancelación y el inicio de sesión, con casos de camino feliz, alternativo, error y valores límite.
+- El **CI** (`.github/workflows/ci.yml`) corre en cada PR a `develop` y `main`: el job `test` (backend con PostgreSQL, `check --deploy` y `pip-audit`) y el job `frontend` (lint, Vitest y build).
+- Los **casos de prueba manuales**, con sus resultados, evidencias y defectos, están en [`docs/pruebas/casos-de-prueba.md`](docs/pruebas/casos-de-prueba.md).
+
+---
+
+## 11. Despliegue
+
+| Pieza | Servicio | Dirección |
+|---|---|---|
+| Frontend | Render (Static Site) | https://domipedidosx.onrender.com |
+| Backend (API y WebSockets) | Render (Web Service) | https://domipedidosx-api.onrender.com |
+| Redis | Render Key Value | interno |
+| Base de datos y fotos | Supabase (PostgreSQL y Storage) | interno |
+| Correo | Brevo (API) | — |
+
+Render vuelve a desplegar solo con cada cambio que entra a la rama conectada; las migraciones se aplican en el build. El paso a paso, las variables de entorno y los problemas frecuentes están en [`docs/despliegue.md`](docs/despliegue.md).
+
+---
+
+## 12. Mejoras futuras
+
+Quedaron en el backlog, por decisión del equipo, las historias marcadas WON'T:
+
+- **HU-51** · Chat entre el cliente y el repartidor.
+- **HU-52** · Calificar un pedido entregado.
+- **HU-53** · Ver la calificación de cada sede.
+
+Otras ideas: notificaciones push en el celular, pagos reales con una pasarela y pruebas E2E en el navegador con Playwright.
