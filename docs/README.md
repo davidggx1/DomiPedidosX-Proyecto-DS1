@@ -34,10 +34,10 @@ Las relaciones entre apps se escriben como texto (`"sedes.Sede"`) y al usuario s
 ## Documentos
 
 - [Arquitectura del sistema](arquitectura.md): diagrama de las piezas en producción y cómo se comunican.
+- [Diagrama entidad-relación](diagrama-er.md): modelo relacional completo de 37 tablas generado desde Django, organizado en 6 módulos.
+- [Manual de usuario](manual-usuario.md): guía operativa paso a paso para los 5 roles del sistema (Cliente, Operador, Cocina, Repartidor y Administrador).
 - [Documentación de la API](api.md): Swagger, Postman y cómo autenticarse.
 - [Tareas asíncronas](tareas-asincronas.md): Celery, Redis, correos y vencimiento de pedidos (SCRUM-119).
 - [Despliegue en la nube](despliegue.md): Render, Supabase y Brevo, paso a paso (SCRUM-143).
 - [Seguridad](seguridad.md): límite de intentos de login, decoradores en vistas delicadas y configuración de producción (Clase 10).
 - [Casos de prueba](pruebas/casos-de-prueba.md): pruebas automáticas, escenarios Gherkin, casos E2E con evidencias y defectos (SCRUM-142, Clase 11).
-
-Agrega aquí los documentos del proyecto (diagrama ER, manual de usuario, casos de prueba).
