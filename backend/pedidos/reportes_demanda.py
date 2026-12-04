@@ -38,9 +38,10 @@ from sedes.models import Sede
 from usuarios.permissions import rol_requerido
 from usuarios.roles import ADMINISTRADOR
 
-from .models import Factura
+from .models import Factura, Pedido
 from .rango_fechas import RangoFechasInvalido, leer_rango_fechas
-from .reportes_ventas import _validos  # misma regla de "pedido válido" que HU-70/71
+from .reportes_ventas import filtro_ventas
+from .resumen import filtro_pedidos
 
 CERO = Decimal("0")
 DIAS = {1: "Lunes", 2: "Martes", 3: "Miércoles", 4: "Jueves", 5: "Viernes", 6: "Sábado", 7: "Domingo"}
@@ -60,7 +61,7 @@ def _pico(filas):
 
 
 def patrones_demanda(inicio, fin, sede=None):
-    facturas = Factura.objects.filter(_validos(inicio, fin, sede))
+    facturas = Factura.objects.filter(filtro_ventas(inicio, fin, sede))
     filas = (
         facturas.annotate(dia=ExtractIsoWeekDay("pedido__fecha_creacion"), hora=ExtractHour("pedido__fecha_creacion"))
         .values("dia", "hora")
@@ -167,6 +168,7 @@ class ReporteDemandaSerializer(serializers.Serializer):
     desde = serializers.DateField()
     hasta = serializers.DateField()
     sede = SedeDemandaSerializer(allow_null=True)
+    pedidos_creados = serializers.IntegerField()
     totales = TotalesDemandaSerializer()
     celdas = CeldaDemandaSerializer(many=True)
     por_dia = DiaDemandaSerializer(many=True)
@@ -220,6 +222,7 @@ class ReporteDemandaView(APIView):
         datos.update(
             desde=desde,
             hasta=hasta,
+            pedidos_creados=Pedido.objects.filter(filtro_pedidos(inicio, fin, [sede] if sede else None)).count(),
             sede={"id": sede.pk, "nombre": sede.nombre} if sede else None,
             sin_datos=sin_datos,
             mensaje="No hay pedidos en el rango seleccionado." if sin_datos else None,

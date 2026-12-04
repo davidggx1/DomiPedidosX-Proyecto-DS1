@@ -12,6 +12,7 @@ import {
   porcentajeCancelados,
   textoTiempoEntrega,
 } from '../../utils/indicadores.js'
+import { textoMinutos } from '../../utils/reportes.js'
 import { horaCorta } from '../../utils/tiempo.js'
 
 const COLOR_BARRA = {
@@ -126,8 +127,8 @@ export default function PanelIndicadores() {
       {datos && (
         <>
           <section aria-label="Indicadores" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Indicador titulo="Pedidos de hoy" valor={datos.pedidos} destacado />
-            <Indicador titulo="Ventas" valor={formatearPrecio(datos.ventas)} detalle="Sin contar los cancelados" />
+            <Indicador titulo="Pedidos creados hoy" valor={datos.pedidos} detalle={datos.fecha} destacado />
+            <Indicador titulo="Total facturado" valor={formatearPrecio(datos.ventas)} detalle="Sin contar los cancelados" />
             <Indicador titulo="Tiempo promedio de entrega" valor={tiempo.valor} detalle={tiempo.detalle} />
             <Indicador
               titulo="Cancelaciones"
@@ -167,7 +168,7 @@ export default function PanelIndicadores() {
                         <td className="py-2 pr-3 font-medium">{s.nombre}</td>
                         <td className="py-2 pr-3 text-right">{s.pedidos}</td>
                         <td className="py-2 pr-3 text-right">{formatearPrecio(s.ventas)}</td>
-                        <td className="py-2 pr-3 text-right">{s.entregados ? `${s.tiempo_promedio_entrega} min` : '—'}</td>
+                        <td className="py-2 pr-3 text-right">{s.entregados ? textoMinutos(s.tiempo_promedio_entrega) : '—'}</td>
                         <td className="py-2 text-right">{s.cancelaciones}</td>
                       </tr>
                     ))}

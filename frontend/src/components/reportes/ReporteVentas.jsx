@@ -6,13 +6,8 @@ import {
   AGRUPACIONES_VENTAS,
   cuentaUnidades,
   filasConciliacion,
-  rangoPorDefecto,
-  validarRango,
 } from '../../utils/reportes.js'
 import Alerta from '../ui/Alerta.jsx'
-import Boton from '../ui/Boton.jsx'
-import CampoTexto from '../ui/CampoTexto.jsx'
-import Selector from '../ui/Selector.jsx'
 import Tarjeta from '../ui/Tarjeta.jsx'
 import Barra from './Barra.jsx'
 import BotonExportar from './BotonExportar.jsx'
@@ -106,12 +101,9 @@ function Conciliacion({ conciliacion }) {
 }
 
 // HU-71 · Ventas agrupadas por producto, categoría, sede o zona en un rango de fechas
-export default function ReporteVentas({ sedes }) {
-  const [filtros, setFiltros] = useState(() => ({ ...rangoPorDefecto(), agrupar: 'producto', sede: '' }))
-  const [consulta, setConsulta] = useState(filtros)
+export default function ReporteVentas({ consulta }) {
   const [datos, setDatos] = useState(null)
   const [error, setError] = useState(null)
-  const [errorRango, setErrorRango] = useState(null)
   const [consultaCargada, setConsultaCargada] = useState(null)
 
   useEffect(() => {
@@ -134,80 +126,36 @@ export default function ReporteVentas({ sedes }) {
     }
   }, [consulta])
 
-  function cambiar(campo) {
-    return (e) => {
-      setFiltros((actual) => ({ ...actual, [campo]: e.target.value }))
-      setErrorRango(null)
-    }
-  }
-
-  function consultar(e) {
-    e.preventDefault()
-    const problema = validarRango(filtros.desde, filtros.hasta)
-    setErrorRango(problema)
-    if (!problema) setConsulta({ ...filtros })
-  }
-
   const cargando = consultaCargada !== consulta
 
   return (
     <div className="flex flex-col gap-6">
-      <form onSubmit={consultar} noValidate className="flex flex-wrap items-start gap-3">
-        <CampoTexto
-          etiqueta="Desde"
-          type="date"
-          className="w-40 sm:w-44"
-          value={filtros.desde}
-          max={filtros.hasta || undefined}
-          onChange={cambiar('desde')}
-          error={errorRango}
-        />
-        <CampoTexto
-          etiqueta="Hasta"
-          type="date"
-          className="w-40 sm:w-44"
-          value={filtros.hasta}
-          onChange={cambiar('hasta')}
-        />
-        <Selector
-          etiqueta="Agrupar por"
-          name="agrupar"
-          value={filtros.agrupar}
-          onChange={cambiar('agrupar')}
-          opciones={AGRUPACIONES_VENTAS}
-          sinOpcionVacia
-        />
-        <Selector
-          etiqueta="Sede"
-          name="sede"
-          value={filtros.sede}
-          onChange={cambiar('sede')}
-          opciones={sedes.map((s) => ({ valor: String(s.id), etiqueta: s.nombre }))}
-          textoVacio="Todas las sedes"
-        />
-        <Boton tipo="submit" className="sm:mt-7" disabled={cargando}>
-          {cargando ? 'Generando…' : 'Generar reporte'}
-        </Boton>
-      </form>
+      {cargando && <p role="status" className="text-texto-suave">Generando reporte…</p>}
+      {!cargando && datos?.pedidos_creados != null && (
+        <p className="text-sm text-texto-suave">
+          Pedidos creados en el período, en cualquier estado{' '}
+          <strong className="text-texto">{datos.pedidos_creados}</strong>
+        </p>
+      )}
 
-      {error && <Alerta tipo="error" titulo={error} />}
+      {!cargando && error && <Alerta tipo="error" titulo={error} />}
 
       {/* Criterio 4: sin ventas se avisa en lugar de pintar la tabla */}
-      {datos?.sin_datos && (
+      {!cargando && datos?.sin_datos && (
         <Alerta tipo="info" titulo={datos.mensaje}>
-          Prueba con un rango más amplio u otra sede. Solo cuentan los pedidos no cancelados.
+          Prueba con un rango más amplio u otra sede. El reporte incluye pedidos con factura y sin cancelar.
         </Alerta>
       )}
 
-      {datos && !datos.sin_datos && (
+      {!cargando && datos && !datos.sin_datos && (
         <>
           <section aria-label="Resumen" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Cifra
               titulo="Total facturado"
               valor={formatearPrecio(datos.totales.total)}
-              detalle={datos.sede ? datos.sede.nombre : 'Todas las sedes'}
+              detalle={datos.sede ? datos.sede.nombre : 'Todas las sedes activas'}
             />
-            <Cifra titulo="Pedidos" valor={datos.totales.pedidos} detalle="No cancelados" />
+            <Cifra titulo="Pedidos facturados" valor={datos.totales.pedidos} detalle="Sin cancelados" />
             <Cifra titulo="Ticket promedio" valor={formatearPrecio(datos.totales.ticket_promedio)} />
             <Cifra
               titulo="Descuentos"

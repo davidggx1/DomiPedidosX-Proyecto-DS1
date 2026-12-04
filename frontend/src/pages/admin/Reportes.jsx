@@ -10,9 +10,10 @@ import ReporteVentas from '../../components/reportes/ReporteVentas.jsx'
 import Alerta from '../../components/ui/Alerta.jsx'
 import Boton from '../../components/ui/Boton.jsx'
 import CampoTexto from '../../components/ui/CampoTexto.jsx'
+import Paginador from '../../components/ui/Paginador.jsx'
 import Selector from '../../components/ui/Selector.jsx'
 import Tarjeta from '../../components/ui/Tarjeta.jsx'
-import { rangoPorDefecto, textoMinutos, validarRango } from '../../utils/reportes.js'
+import { AGRUPACIONES_VENTAS, rangoPorDefecto, rangoHoy, textoMinutos, validarRango } from '../../utils/reportes.js'
 
 // Pestañas de la página de reportes
 const REPORTES = [
@@ -27,6 +28,8 @@ const DESCRIPCION_FASE = {
   despacho: 'De listo para despacho a en camino',
   entrega: 'De en camino a entregado',
 }
+
+const REPARTIDORES_POR_PAGINA = 10
 
 // HU-73 · Columnas de los CSV de tiempos: minutos como número (vacío si no hay dato)
 const COLUMNAS_CSV_FASES = [
@@ -74,6 +77,10 @@ function TiemposPorFase({ fases, datos }) {
 }
 
 function DesempenoRepartidores({ repartidores, datos }) {
+  const [pagina, setPagina] = useState(1)
+  const paginas = Math.ceil(repartidores.length / REPARTIDORES_POR_PAGINA)
+  const inicio = (pagina - 1) * REPARTIDORES_POR_PAGINA
+  const repartidoresVisibles = repartidores.slice(inicio, inicio + REPARTIDORES_POR_PAGINA)
   const maximo = Math.max(0, ...repartidores.map((r) => r.pedidos_entregados))
   return (
     <Tarjeta titulo="Desempeño de los repartidores">
@@ -99,7 +106,7 @@ function DesempenoRepartidores({ repartidores, datos }) {
               </tr>
             </thead>
             <tbody>
-              {repartidores.map((r) => (
+              {repartidoresVisibles.map((r) => (
                 <tr key={r.id} className="border-b border-borde last:border-0">
                   <td className="py-2.5 pr-3 font-medium">{r.nombre}</td>
                   <td className="py-2.5 pr-3">
@@ -123,8 +130,15 @@ function DesempenoRepartidores({ repartidores, datos }) {
           </table>
         </div>
       )}
+      <Paginador
+        pagina={pagina}
+        paginas={paginas}
+        alCambiar={setPagina}
+        etiqueta="Paginación del desempeño de repartidores"
+      />
       <p className="mt-3 text-xs text-texto-suave">
-        Ciclo: desde que se crea el pedido hasta que se entrega. Reparto: desde que está listo para despacho hasta
+        {datos.pedidos_entregados - repartidores.reduce((total, r) => total + r.pedidos_entregados, 0)}{' '}
+        entregas medidas sin repartidor asignado. Ciclo: desde que se crea el pedido hasta que se entrega. Reparto: desde que está listo para despacho hasta
         que se entrega.
       </p>
     </Tarjeta>
@@ -132,12 +146,9 @@ function DesempenoRepartidores({ repartidores, datos }) {
 }
 
 // HU-72 · Tiempos promedio por fase y desempeño de los repartidores
-function ReporteTiempos({ sedes }) {
-  const [filtros, setFiltros] = useState(() => ({ ...rangoPorDefecto(), sede: '' }))
-  const [consulta, setConsulta] = useState(filtros)
+function ReporteTiempos({ consulta }) {
   const [datos, setDatos] = useState(null)
   const [error, setError] = useState(null)
-  const [errorRango, setErrorRango] = useState(null)
   const [consultaCargada, setConsultaCargada] = useState(null)
 
   useEffect(() => {
@@ -160,69 +171,35 @@ function ReporteTiempos({ sedes }) {
     }
   }, [consulta])
 
-  function cambiar(campo) {
-    return (e) => {
-      setFiltros((actual) => ({ ...actual, [campo]: e.target.value }))
-      setErrorRango(null)
-    }
-  }
-
-  function consultar(e) {
-    e.preventDefault()
-    const problema = validarRango(filtros.desde, filtros.hasta)
-    setErrorRango(problema)
-    if (!problema) setConsulta({ ...filtros })
-  }
-
   const cargando = consultaCargada !== consulta
 
   return (
     <div className="flex flex-col gap-6">
-      <form onSubmit={consultar} noValidate className="flex flex-wrap items-start gap-3">
-        <CampoTexto
-          etiqueta="Desde"
-          type="date"
-          className="w-40 sm:w-44"
-          value={filtros.desde}
-          max={filtros.hasta || undefined}
-          onChange={cambiar('desde')}
-          error={errorRango}
-        />
-        <CampoTexto
-          etiqueta="Hasta"
-          type="date"
-          className="w-40 sm:w-44"
-          value={filtros.hasta}
-          onChange={cambiar('hasta')}
-        />
-        <Selector
-          etiqueta="Sede"
-          name="sede"
-          value={filtros.sede}
-          onChange={cambiar('sede')}
-          opciones={sedes.map((s) => ({ valor: String(s.id), etiqueta: s.nombre }))}
-          textoVacio="Todas las sedes"
-        />
-        <Boton tipo="submit" className="sm:mt-7" disabled={cargando}>
-          {cargando ? 'Generando…' : 'Generar reporte'}
-        </Boton>
-      </form>
+      {cargando && <p role="status" className="text-texto-suave">Generando reporte…</p>}
+      {!cargando && datos?.pedidos_creados != null && (
+        <p className="text-sm text-texto-suave">
+          Pedidos creados en el período, en cualquier estado{' '}
+          <strong className="text-texto">{datos.pedidos_creados}</strong>
+        </p>
+      )}
 
-      {error && <Alerta tipo="error" titulo={error} />}
+      {!cargando && error && <Alerta tipo="error" titulo={error} />}
 
-      {datos?.sin_datos && (
+      {!cargando && datos?.sin_datos && (
         <Alerta tipo="info" titulo={datos.mensaje}>
-          Prueba con un rango más amplio u otra sede. Solo cuentan los pedidos con estado final «Entregado».
+          Prueba con un rango más amplio u otra sede. Para medir el ciclo se necesita la hora de entrega en el historial.
         </Alerta>
       )}
 
-      {datos && !datos.sin_datos && (
+      {!cargando && datos && !datos.sin_datos && (
         <>
           <section aria-label="Resumen" className="grid gap-4 sm:grid-cols-2">
             <Cifra
-              titulo="Pedidos entregados"
+              titulo="Entregas con hora registrada"
               valor={datos.pedidos_entregados}
-              detalle={datos.sede ? datos.sede.nombre : 'Todas las sedes'}
+              detalle={datos.pedidos_sin_hora_entrega > 0
+                ? `${datos.pedidos_sin_hora_entrega} entregados sin hora registrada`
+                : undefined}
             />
             <Cifra
               titulo="Ciclo promedio"
@@ -243,6 +220,32 @@ function ReporteTiempos({ sedes }) {
 export default function Reportes() {
   const [reporte, setReporte] = useState(REPORTES[0].valor)
   const [sedes, setSedes] = useState([])
+  const [filtros, setFiltros] = useState(() => ({
+    ...rangoPorDefecto(), sede: '', agrupar: 'producto',
+  }))
+  const [consulta, setConsulta] = useState(filtros)
+  const [errorRango, setErrorRango] = useState(null)
+
+  function cambiar(campo) {
+    return (e) => {
+      setFiltros((actual) => ({ ...actual, [campo]: e.target.value }))
+      setErrorRango(null)
+    }
+  }
+
+  function consultar(e) {
+    e.preventDefault()
+    const problema = validarRango(filtros.desde, filtros.hasta)
+    setErrorRango(problema)
+    if (!problema) setConsulta({ ...filtros })
+  }
+
+  function verHoy() {
+    const hoy = { ...filtros, ...rangoHoy() }
+    setFiltros(hoy)
+    setConsulta(hoy)
+    setErrorRango(null)
+  }
 
   useEffect(() => {
     api
@@ -277,9 +280,41 @@ export default function Reportes() {
         </div>
       )}
 
-      {reporte === 'ventas' && <ReporteVentas sedes={sedes} />}
-      {reporte === 'tiempos' && <ReporteTiempos sedes={sedes} />}
-      {reporte === 'demanda' && <ReportePatrones sedes={sedes} />}
+      <form onSubmit={consultar} noValidate className="flex flex-wrap items-start gap-3">
+        <CampoTexto
+          etiqueta="Desde" type="date" className="w-40 sm:w-44" value={filtros.desde}
+          max={filtros.hasta || undefined} onChange={cambiar('desde')} error={errorRango}
+        />
+        <CampoTexto
+          etiqueta="Hasta" type="date" className="w-40 sm:w-44" value={filtros.hasta}
+          onChange={cambiar('hasta')}
+        />
+        <Selector
+          etiqueta="Sede" name="sede" value={filtros.sede} onChange={cambiar('sede')}
+          opciones={sedes.map((s) => ({
+            valor: String(s.id), etiqueta: s.activa === false ? `${s.nombre} (inactiva)` : s.nombre,
+          }))}
+          textoVacio="Todas las sedes activas"
+        />
+        {reporte === 'ventas' && (
+          <Selector
+            etiqueta="Agrupar por" name="agrupar" value={filtros.agrupar} onChange={cambiar('agrupar')}
+            opciones={AGRUPACIONES_VENTAS} sinOpcionVacia
+          />
+        )}
+        <Boton tipo="submit" className="sm:mt-7">Generar reporte</Boton>
+        <Boton variante="secundario" className="sm:mt-7" onClick={verHoy}>Hoy</Boton>
+      </form>
+
+      <p className="text-sm text-texto-suave">
+        Período consultado {consulta.desde} a {consulta.hasta} ·{' '}
+        {consulta.sede ? sedes.find((s) => String(s.id) === consulta.sede)?.nombre : 'Todas las sedes activas'} ·{' '}
+        según la fecha de creación del pedido (hora de Bogotá)
+      </p>
+
+      {reporte === 'ventas' && <ReporteVentas consulta={consulta} />}
+      {reporte === 'tiempos' && <ReporteTiempos consulta={consulta} />}
+      {reporte === 'demanda' && <ReportePatrones consulta={consulta} />}
     </div>
   )
 }

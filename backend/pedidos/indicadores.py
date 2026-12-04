@@ -18,7 +18,7 @@ from decimal import Decimal
 
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Min, Q, Sum
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import serializers, status
@@ -31,11 +31,7 @@ from usuarios.roles import ADMINISTRADOR
 
 from .capacidad import estado_capacidad
 from .models import EstadoPedido, HistorialEstadoPedido, Pedido
-from .resumen import rango_del_dia
-
-
-def _promedio(minutos):
-    return round(sum(minutos) / len(minutos)) if minutos else 0
+from .resumen import filtro_facturados, filtro_pedidos, promedio_minutos, rango_del_dia
 
 
 def _ocupacion(sede, ahora):
@@ -52,7 +48,7 @@ def indicadores_del_dia(sedes, fecha, ahora=None):
     """Indicadores de `fecha` para cada sede de `sedes` y el consolidado."""
     ahora = ahora or timezone.now()
     inicio, fin = rango_del_dia(fecha)
-    del_dia = Pedido.objects.filter(sede__in=sedes, fecha_creacion__gte=inicio, fecha_creacion__lt=fin)
+    del_dia = Pedido.objects.filter(filtro_pedidos(inicio, fin, sedes))
     cancelado = Q(estado=EstadoPedido.CANCELADO)
 
     conteos = {
@@ -60,16 +56,16 @@ def indicadores_del_dia(sedes, fecha, ahora=None):
         for fila in del_dia.values("sede_id").annotate(
             pedidos=Count("id"),
             cancelaciones=Count("id", filter=cancelado),
-            ventas=Sum("factura__total", filter=~cancelado),
+            ventas=Sum("factura__total", filter=filtro_facturados()),
         )
     }
 
     # Minutos de creación a entrega de cada pedido de hoy ya entregado
     entregas = defaultdict(list)
     for paso in HistorialEstadoPedido.objects.filter(
-        pedido__in=del_dia, estado=EstadoPedido.ENTREGADO
-    ).values("pedido__sede_id", "pedido__fecha_creacion", "fecha_hora"):
-        minutos = (paso["fecha_hora"] - paso["pedido__fecha_creacion"]).total_seconds() / 60
+        pedido__in=del_dia.filter(estado=EstadoPedido.ENTREGADO), estado=EstadoPedido.ENTREGADO
+    ).values("pedido_id", "pedido__sede_id", "pedido__fecha_creacion").annotate(primera_entrega=Min("fecha_hora")):
+        minutos = (paso["primera_entrega"] - paso["pedido__fecha_creacion"]).total_seconds() / 60
         entregas[paso["pedido__sede_id"]].append(minutos)
 
     por_sede = []
@@ -82,7 +78,7 @@ def indicadores_del_dia(sedes, fecha, ahora=None):
             "ventas": fila.get("ventas") or Decimal("0"),
             "cancelaciones": fila.get("cancelaciones", 0),
             "entregados": len(entregas[sede.pk]),
-            "tiempo_promedio_entrega": _promedio(entregas[sede.pk]),
+            "tiempo_promedio_entrega": promedio_minutos(entregas[sede.pk]) or 0,
             "ocupacion": _ocupacion(sede, ahora),
         })
 
@@ -93,7 +89,7 @@ def indicadores_del_dia(sedes, fecha, ahora=None):
         "ventas": sum((s["ventas"] for s in por_sede), Decimal("0")),
         "cancelaciones": sum(s["cancelaciones"] for s in por_sede),
         "entregados": len(todos_los_tiempos),
-        "tiempo_promedio_entrega": _promedio(todos_los_tiempos),
+        "tiempo_promedio_entrega": promedio_minutos(todos_los_tiempos) or 0,
         "sedes": por_sede,
     }
 
@@ -115,7 +111,7 @@ class IndicadoresSedeSerializer(serializers.Serializer):
     ventas = serializers.DecimalField(max_digits=14, decimal_places=2)
     cancelaciones = serializers.IntegerField()
     entregados = serializers.IntegerField()
-    tiempo_promedio_entrega = serializers.IntegerField(help_text="Minutos; 0 si aún no hay entregas.")
+    tiempo_promedio_entrega = serializers.FloatField(help_text="Minutos; 0 si aún no hay entregas.")
     ocupacion = OcupacionSerializer()
 
 
@@ -125,7 +121,7 @@ class IndicadoresDiaSerializer(serializers.Serializer):
     ventas = serializers.DecimalField(max_digits=14, decimal_places=2, help_text="Sin los pedidos cancelados.")
     cancelaciones = serializers.IntegerField()
     entregados = serializers.IntegerField()
-    tiempo_promedio_entrega = serializers.IntegerField(help_text="Minutos; 0 si aún no hay entregas.")
+    tiempo_promedio_entrega = serializers.FloatField(help_text="Minutos; 0 si aún no hay entregas.")
     sedes = IndicadoresSedeSerializer(many=True)
 
 

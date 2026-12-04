@@ -176,3 +176,24 @@ def test_solo_el_administrador(ana):
         assert c.get(URL).status_code == 403
         assert c.get(f"{URL}{ana.pk}/").status_code == 403
     assert APIClient().get(URL).status_code == 401
+
+
+def test_pagina_20_clientes_y_conserva_la_busqueda(admin, luis):
+    usuarios = Usuario.objects.bulk_create([
+        Usuario(username=f"demo{i}@correo.com", email=f"demo{i}@correo.com") for i in range(21)
+    ])
+    coincidentes = Cliente.objects.bulk_create([
+        Cliente(
+            usuario=usuario, tipo_documento="CC", num_documento=f"{3100000000 + i}",
+            nombres="Cliente Demo", apellidos=str(i), celular=f"{3100000000 + i}", fecha_nacimiento="2000-01-01",
+        )
+        for i, usuario in enumerate(usuarios)
+    ])
+    parametros = {"buscar": "cliente demo"}
+    primera = admin.get(URL, {**parametros, "page": 1}).json()
+    segunda = admin.get(URL, {**parametros, "page": 2}).json()
+    assert primera["count"] == segunda["count"] == 21
+    assert [c["id"] for c in primera["results"]] == [c.pk for c in reversed(coincidentes[1:])]
+    assert [c["id"] for c in segunda["results"]] == [coincidentes[0].pk]
+    assert primera["next"] and primera["previous"] is None
+    assert segunda["previous"] and segunda["next"] is None

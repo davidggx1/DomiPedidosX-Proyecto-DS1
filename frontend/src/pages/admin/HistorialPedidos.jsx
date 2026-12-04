@@ -7,6 +7,7 @@ import Alerta from '../../components/ui/Alerta.jsx'
 import Boton from '../../components/ui/Boton.jsx'
 import CampoTexto from '../../components/ui/CampoTexto.jsx'
 import Modal from '../../components/ui/Modal.jsx'
+import Paginador from '../../components/ui/Paginador.jsx'
 import Selector from '../../components/ui/Selector.jsx'
 import Tarjeta from '../../components/ui/Tarjeta.jsx'
 import { datosEstado } from '../../utils/estadosPedido.js'
@@ -131,10 +132,6 @@ export default function HistorialPedidos() {
     setFiltrosForm(FILTROS_INICIALES)
     setFiltrosActivos(FILTROS_INICIALES)
     setPagina(1)
-  }
-
-  function irA(nueva) {
-    setPagina(nueva)
   }
 
   // Formatear nombre de repartidor según estructura devuelta por /usuarios/repartidores/
@@ -317,19 +314,13 @@ export default function HistorialPedidos() {
           </div>
         )}
 
-        {paginas > 1 && (
-          <nav aria-label="Páginas del historial" className="mt-4 flex items-center justify-between gap-3">
-            <Boton variante="secundario" disabled={pagina === 1 || cargando} onClick={() => irA(pagina - 1)}>
-              ← Anterior
-            </Boton>
-            <p className="text-sm text-texto-suave">
-              Página {pagina} de {paginas}
-            </p>
-            <Boton variante="secundario" disabled={pagina === paginas || cargando} onClick={() => irA(pagina + 1)}>
-              Siguiente →
-            </Boton>
-          </nav>
-        )}
+        <Paginador
+          pagina={pagina}
+          paginas={paginas}
+          alCambiar={setPagina}
+          cargando={cargando}
+          etiqueta="Páginas del historial"
+        />
       </Tarjeta>
 
       {seleccionado && (

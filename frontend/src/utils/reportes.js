@@ -2,16 +2,26 @@
 
 const DIAS_POR_DEFECTO = 7
 
-function aTextoFecha(fecha) {
-  const mes = String(fecha.getMonth() + 1).padStart(2, '0')
-  const dia = String(fecha.getDate()).padStart(2, '0')
-  return `${fecha.getFullYear()}-${mes}-${dia}`
+const FORMATO_BOGOTA = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Bogota',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
+export function rangoHoy(ahora = new Date()) {
+  const partes = FORMATO_BOGOTA.formatToParts(ahora)
+  const fecha = Object.fromEntries(partes.map(({ type, value }) => [type, value]))
+  const hoy = `${fecha.year}-${fecha.month}-${fecha.day}`
+  return { desde: hoy, hasta: hoy }
 }
 
-// Últimos 7 días contando hoy, en AAAA-MM-DD (igual que el backend si no se envían fechas)
-export function rangoPorDefecto(hoy = new Date()) {
-  const desde = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - (DIAS_POR_DEFECTO - 1))
-  return { desde: aTextoFecha(desde), hasta: aTextoFecha(hoy) }
+// Últimos 7 días contando hoy en Bogotá, igual que el backend.
+export function rangoPorDefecto(ahora = new Date()) {
+  const { hasta } = rangoHoy(ahora)
+  const desde = new Date(`${hasta}T00:00:00Z`)
+  desde.setUTCDate(desde.getUTCDate() - (DIAS_POR_DEFECTO - 1))
+  return { desde: desde.toISOString().slice(0, 10), hasta }
 }
 
 // Mensaje de error del rango, o null si es válido (las fechas AAAA-MM-DD se comparan como texto)

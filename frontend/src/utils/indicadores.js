@@ -1,4 +1,5 @@
 // HU-70 · Utilidades del panel de indicadores del día.
+import { textoMinutos } from './reportes.js'
 
 // Cada cuánto se actualiza solo el panel.
 export const INTERVALO_INDICADORES_MS = 60000
@@ -8,7 +9,7 @@ export const INTERVALO_INDICADORES_MS = 60000
 export function textoTiempoEntrega(minutos, entregados) {
   if (!entregados) return { valor: '0 min', detalle: 'Aún no hay entregas hoy' }
   return {
-    valor: `${minutos} min`,
+    valor: textoMinutos(minutos),
     detalle: `Promedio de ${entregados} ${entregados === 1 ? 'entrega' : 'entregas'}`,
   }
 }

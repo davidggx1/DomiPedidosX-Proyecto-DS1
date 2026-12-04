@@ -11,7 +11,7 @@ from datetime import datetime, time, timedelta
 
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import serializers, status
@@ -31,11 +31,32 @@ def rango_del_dia(fecha):
     return inicio, inicio + timedelta(days=1)
 
 
+def filtro_pedidos(inicio, fin, sedes=None, prefijo=""):
+    """Pedidos creados en el período local. El consolidado usa sedes activas."""
+    filtro_sede = (
+        {f"{prefijo}sede__activa": True} if sedes is None else {f"{prefijo}sede__in": sedes}
+    )
+    return Q(**{
+        f"{prefijo}fecha_creacion__gte": inicio,
+        f"{prefijo}fecha_creacion__lt": fin,
+        **filtro_sede,
+    })
+
+
+def filtro_facturados(prefijo=""):
+    """Facturación de pedidos vigentes, incluidos los de pago pendiente."""
+    return Q(**{f"{prefijo}factura__isnull": False}) & ~Q(**{f"{prefijo}estado": EstadoPedido.CANCELADO})
+
+
+def promedio_minutos(valores):
+    return round(sum(valores) / len(valores), 1) if valores else None
+
+
 def resumen_del_dia(sedes, fecha):
     """Total y conteo por estado de los pedidos creados en `fecha`, sede por sede."""
     inicio, fin = rango_del_dia(fecha)
     conteos = (
-        Pedido.objects.filter(sede__in=sedes, fecha_creacion__gte=inicio, fecha_creacion__lt=fin)
+        Pedido.objects.filter(filtro_pedidos(inicio, fin, sedes))
         .values("sede_id", "estado")
         .annotate(cantidad=Count("id"))
     )

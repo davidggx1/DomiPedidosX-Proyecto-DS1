@@ -120,6 +120,12 @@ export default function PedidosDelDia() {
           Tu cuenta no tiene una sede asignada.
         </Alerta>
       )}
+      {resumen && visibles.length > 0 && (
+        <p className="text-texto-suave">
+          Pedidos creados el {resumen.fecha} en cualquier estado{' '}
+          <strong className="text-texto">{visibles.reduce((total, sede) => total + sede.total, 0)}</strong>
+        </p>
+      )}
       {visibles.map((sede) => (
         <ResumenSede key={sede.sede_id} sede={sede} />
       ))}
