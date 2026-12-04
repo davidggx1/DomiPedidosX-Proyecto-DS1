@@ -35,6 +35,7 @@ from usuarios.roles import ADMINISTRADOR
 
 from .models import EstadoPedido as E, Pedido
 from .rango_fechas import RangoFechasInvalido, leer_rango_fechas
+from .resumen import filtro_pedidos, promedio_minutos
 
 FASES = [
     ("aprobacion", "Aprobación", E.PENDIENTE_APROBACION, E.RECIBIDO),
@@ -46,10 +47,6 @@ FASES = [
 
 def _minutos(desde, hasta):
     return (hasta - desde).total_seconds() / 60
-
-
-def _promedio(valores):
-    return round(sum(valores) / len(valores), 1) if valores else None
 
 
 def _nombre_repartidor(repartidor):
@@ -67,11 +64,10 @@ def _primeras_marcas(pedido):
 
 
 def reporte_tiempos(inicio, fin, sede=None):
-    pedidos = Pedido.objects.filter(
-        estado=E.ENTREGADO, fecha_creacion__gte=inicio, fecha_creacion__lt=fin
-    ).select_related("repartidor__empleado").prefetch_related("historial_estados")
-    if sede is not None:
-        pedidos = pedidos.filter(sede=sede)
+    del_periodo = Pedido.objects.filter(filtro_pedidos(inicio, fin, [sede] if sede else None))
+    pedidos = del_periodo.filter(estado=E.ENTREGADO).select_related(
+        "repartidor__empleado"
+    ).prefetch_related("historial_estados")
 
     por_fase = defaultdict(list)
     ciclos = []
@@ -107,8 +103,8 @@ def reporte_tiempos(inicio, fin, sede=None):
                 "id": fila["id"],
                 "nombre": fila["nombre"],
                 "pedidos_entregados": len(fila["ciclos"]),
-                "ciclo_promedio_minutos": _promedio(fila["ciclos"]),
-                "reparto_promedio_minutos": _promedio(fila["repartos"]),
+                "ciclo_promedio_minutos": promedio_minutos(fila["ciclos"]),
+                "reparto_promedio_minutos": promedio_minutos(fila["repartos"]),
             }
             for fila in repartidores.values()
         ),
@@ -116,15 +112,17 @@ def reporte_tiempos(inicio, fin, sede=None):
     )
 
     return {
+        "pedidos_creados": del_periodo.count(),
+        "pedidos_sin_hora_entrega": len(pedidos) - len(ciclos),
         "pedidos_entregados": len(ciclos),
-        "ciclo_promedio_minutos": _promedio(ciclos),
+        "ciclo_promedio_minutos": promedio_minutos(ciclos),
         "fases": [
             {
                 "fase": clave,
                 "nombre": nombre,
                 "desde_estado": estado_inicio,
                 "hasta_estado": estado_fin,
-                "promedio_minutos": _promedio(por_fase[clave]),
+                "promedio_minutos": promedio_minutos(por_fase[clave]),
                 "pedidos": len(por_fase[clave]),
             }
             for clave, nombre, estado_inicio, estado_fin in FASES
@@ -164,6 +162,8 @@ class ReporteTiemposSerializer(serializers.Serializer):
     sede = SedeReporteSerializer(allow_null=True)
     sin_datos = serializers.BooleanField()
     mensaje = serializers.CharField(allow_null=True)
+    pedidos_creados = serializers.IntegerField()
+    pedidos_sin_hora_entrega = serializers.IntegerField()
     pedidos_entregados = serializers.IntegerField()
     ciclo_promedio_minutos = serializers.FloatField(allow_null=True)
     fases = FaseSerializer(many=True)
@@ -216,6 +216,10 @@ class ReporteTiemposView(APIView):
             hasta=hasta,
             sede={"id": sede.pk, "nombre": sede.nombre} if sede else None,
             sin_datos=sin_datos,
-            mensaje="No hay pedidos entregados en el rango seleccionado." if sin_datos else None,
+            mensaje=(
+                "No hay pedidos entregados con hora registrada en el rango seleccionado."
+                if datos["pedidos_sin_hora_entrega"]
+                else "No hay pedidos entregados en el rango seleccionado."
+            ) if sin_datos else None,
         )
         return Response(ReporteTiemposSerializer(datos).data)

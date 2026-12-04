@@ -6,52 +6,46 @@ import Alerta from '../../components/ui/Alerta.jsx'
 import Boton from '../../components/ui/Boton.jsx'
 import CampoTexto from '../../components/ui/CampoTexto.jsx'
 import Modal from '../../components/ui/Modal.jsx'
+import Paginador from '../../components/ui/Paginador.jsx'
 import Tarjeta from '../../components/ui/Tarjeta.jsx'
+import { PEDIDOS_POR_PAGINA, textoRango, totalPaginas } from '../../utils/historial.js'
 import { fechaCorta } from '../../utils/tiempo.js'
 
 // HU-69 · Información de clientes (vista del administrador).
 // Busca por nombre, correo o teléfono y abre la ficha con el historial de pedidos.
 export default function Clientes() {
   const [texto, setTexto] = useState('')
-  const [buscado, setBuscado] = useState('')
-  const [clientes, setClientes] = useState([])
-  const [cargando, setCargando] = useState(true)
-  const [error, setError] = useState(null)
+  const [consulta, setConsulta] = useState({ buscar: '', pagina: 1 })
+  const [resultado, setResultado] = useState(null)
   const [seleccionado, setSeleccionado] = useState(null)
 
   useEffect(() => {
     let vigente = true
-    buscarClientes(buscado)
+    buscarClientes(consulta.buscar, consulta.pagina)
       .then((datos) => {
-        if (!vigente) return
-        setClientes(datos)
-        setError(null)
+        if (vigente) setResultado({ consulta, datos })
       })
       .catch((fallo) => {
-        if (vigente) setError(interpretarError(fallo).general)
-      })
-      .finally(() => {
-        if (vigente) setCargando(false)
+        if (vigente) setResultado({ consulta, error: interpretarError(fallo).general })
       })
     return () => {
       vigente = false
     }
-  }, [buscado])
+  }, [consulta])
 
   const cerrarFicha = useCallback(() => setSeleccionado(null), [])
+  const cargando = resultado?.consulta !== consulta
+  const error = cargando ? null : resultado.error
+  const { count, results: clientes } = resultado?.datos ?? { count: 0, results: [] }
 
   function buscar(evento) {
     evento.preventDefault()
-    setCargando(true)
-    setBuscado(texto.trim())
+    setConsulta({ buscar: texto.trim(), pagina: 1 })
   }
 
   function limpiar() {
     setTexto('')
-    if (buscado) {
-      setCargando(true)
-      setBuscado('')
-    }
+    setConsulta({ buscar: '', pagina: 1 })
   }
 
   return (
@@ -82,10 +76,10 @@ export default function Clientes() {
         </form>
       </Tarjeta>
 
-      <Tarjeta titulo={cargando ? 'Resultados' : `Resultados (${clientes.length})`}>
+      <Tarjeta titulo={cargando || error ? 'Resultados' : textoRango(consulta.pagina, count, PEDIDOS_POR_PAGINA, 'cliente')}>
         {cargando ? (
           <p className="text-texto-suave">Cargando clientes…</p>
-        ) : clientes.length === 0 ? (
+        ) : error ? null : clientes.length === 0 ? (
           <p className="text-texto-suave">No hay clientes que coincidan con la búsqueda.</p>
         ) : (
           <ul className="flex flex-col gap-2">
@@ -124,6 +118,13 @@ export default function Clientes() {
             ))}
           </ul>
         )}
+        <Paginador
+          pagina={consulta.pagina}
+          paginas={totalPaginas(count)}
+          alCambiar={(pagina) => setConsulta((actual) => ({ ...actual, pagina }))}
+          cargando={cargando}
+          etiqueta="Páginas de clientes"
+        />
       </Tarjeta>
 
       {seleccionado && (

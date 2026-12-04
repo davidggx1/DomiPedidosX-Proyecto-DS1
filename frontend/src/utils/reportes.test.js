@@ -5,6 +5,7 @@ import {
   filasConciliacion,
   intensidadCelda,
   rangoPorDefecto,
+  rangoHoy,
   textoFechasCortas,
   textoHora,
   textoMinutos,
@@ -12,9 +13,14 @@ import {
 } from './reportes.js'
 
 describe('reportes (HU-72)', () => {
+  it('usa el día de Bogotá cuando en UTC ya cambió la fecha', () => {
+    const ahora = new Date('2026-12-04T03:00:00Z')
+    expect(rangoHoy(ahora)).toEqual({ desde: '2026-12-03', hasta: '2026-12-03' })
+    expect(rangoPorDefecto(ahora)).toEqual({ desde: '2026-11-27', hasta: '2026-12-03' })
+  })
   it('el rango por defecto son los últimos 7 días contando hoy', () => {
-    expect(rangoPorDefecto(new Date(2026, 10, 13))).toEqual({ desde: '2026-11-07', hasta: '2026-11-13' })
-    expect(rangoPorDefecto(new Date(2026, 0, 3))).toEqual({ desde: '2025-12-28', hasta: '2026-01-03' })
+    expect(rangoPorDefecto(new Date('2026-11-13T12:00:00Z'))).toEqual({ desde: '2026-11-07', hasta: '2026-11-13' })
+    expect(rangoPorDefecto(new Date('2026-01-03T12:00:00Z'))).toEqual({ desde: '2025-12-28', hasta: '2026-01-03' })
   })
 
   it('valida el rango de fechas', () => {

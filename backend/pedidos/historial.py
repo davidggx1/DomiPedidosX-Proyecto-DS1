@@ -12,7 +12,7 @@ se construye sobre este listado: basta con filtrar `HistorialPedidosView.get_que
 from django.db.models import Prefetch
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema, extend_schema_field
 from rest_framework import generics, serializers
-from rest_framework.pagination import PageNumberPagination
+from config.paginacion import PaginacionListado
 
 from usuarios.permissions import rol_requerido
 from usuarios.roles import ADMINISTRADOR
@@ -28,14 +28,6 @@ from rest_framework.exceptions import ValidationError
 def dinero():
     """Un campo de dinero nuevo cada vez: DRF no permite compartir una instancia de campo."""
     return serializers.DecimalField(max_digits=12, decimal_places=2, allow_null=True)
-
-
-class PaginacionHistorial(PageNumberPagination):
-    """20 pedidos por página; se pueden pedir hasta 100 con ?tamano=."""
-
-    page_size = 20
-    page_size_query_param = "tamano"
-    max_page_size = 100
 
 
 # --- Listado (criterio 1) -----------------------------------------------------------
@@ -208,7 +200,7 @@ def _parsear_fecha_param(valor, nombre_param, fin_del_dia=False):
 class HistorialPedidosView(generics.ListAPIView):
     permission_classes = [rol_requerido(ADMINISTRADOR)]
     serializer_class = FilaHistorialPedidoSerializer
-    pagination_class = PaginacionHistorial
+    pagination_class = PaginacionListado
 
     def get_queryset(self):
         queryset = pedidos_del_historial()

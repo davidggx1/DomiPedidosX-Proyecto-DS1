@@ -15,6 +15,7 @@ from django.db.models import Count, Prefetch, Q
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import generics, serializers
 
+from config.paginacion import PaginacionListado
 from pedidos.models import Pedido
 from pedidos.serializers import nombre_linea
 
@@ -91,6 +92,7 @@ _SOLO_ADMIN = OpenApiResponse(description="No inició sesión o no es administra
         "Lista de clientes, del más reciente al más antiguo, con contacto, estado de la cuenta, "
         "fecha de registro y número de pedidos. Con `buscar`, cada palabra debe aparecer en el "
         "nombre, apellido, correo o celular (\"ana perez\" encuentra a Ana Pérez). "
+        "Con `page`: 20 clientes por página (hasta 100 con `tamano`). Sin parámetros de paginación: lista completa. "
         "Nunca devuelve contraseñas ni datos de autenticación."
     ),
     parameters=[OpenApiParameter("buscar", str, description="Nombre, apellido, correo o celular.")],
@@ -101,7 +103,13 @@ class ClientesView(generics.ListAPIView):
 
     serializer_class = ClienteSerializer
     permission_classes = [rol_requerido(ADMINISTRADOR)]
-    pagination_class = None
+    pagination_class = PaginacionListado
+
+    def paginate_queryset(self, queryset):
+        # Conserva la lista anterior para clientes de la API que no solicitan una página.
+        if not {"page", "tamano"}.intersection(self.request.query_params):
+            return None
+        return super().paginate_queryset(queryset)
 
     def get_queryset(self):
         consulta = clientes().order_by("-usuario__date_joined", "-id")

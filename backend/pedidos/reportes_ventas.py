@@ -24,7 +24,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Sum
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import serializers, status
 from rest_framework.response import Response
@@ -34,8 +34,9 @@ from sedes.models import Sede
 from usuarios.permissions import rol_requerido
 from usuarios.roles import ADMINISTRADOR
 
-from .models import DetallePedido, EstadoPedido, Factura
+from .models import DetallePedido, Factura, Pedido
 from .rango_fechas import RangoFechasInvalido, leer_rango_fechas
+from .resumen import filtro_facturados, filtro_pedidos
 
 CERO = Decimal("0")
 AGRUPACIONES = ("producto", "categoria", "sede", "zona")
@@ -53,16 +54,9 @@ def _porcentaje(parte, total):
     return (Decimal(parte) * 100 / total).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
 
 
-def _validos(inicio, fin, sede, prefijo="pedido__"):
-    """Pedidos válidos del rango, vistos desde Factura o DetallePedido (`pedido__...`)."""
-    filtro = Q(**{
-        f"{prefijo}fecha_creacion__gte": inicio,
-        f"{prefijo}fecha_creacion__lt": fin,
-        f"{prefijo}factura__isnull": False,
-    }) & ~Q(**{f"{prefijo}estado": EstadoPedido.CANCELADO})
-    if sede is not None:
-        filtro &= Q(**{f"{prefijo}sede": sede})
-    return filtro
+def filtro_ventas(inicio, fin, sede):
+    """Facturación del período desde Factura o DetallePedido."""
+    return filtro_pedidos(inicio, fin, [sede] if sede is not None else None, "pedido__") & filtro_facturados("pedido__")
 
 
 def _grupos_por_factura(facturas, agrupar):
@@ -109,7 +103,7 @@ def _grupos_por_linea(lineas, agrupar):
 
 
 def reporte_ventas(inicio, fin, agrupar, sede=None):
-    validos = _validos(inicio, fin, sede)
+    validos = filtro_ventas(inicio, fin, sede)
     facturas = Factura.objects.filter(validos)
 
     suma = facturas.aggregate(
@@ -193,6 +187,7 @@ class ReporteVentasSerializer(serializers.Serializer):
     hasta = serializers.DateField()
     sede = SedeReporteSerializer(allow_null=True)
     agrupar = serializers.ChoiceField(choices=AGRUPACIONES)
+    pedidos_creados = serializers.IntegerField()
     totales = TotalesVentasSerializer()
     grupos = GrupoVentasSerializer(many=True)
     conciliacion = ConciliacionVentasSerializer(allow_null=True)
@@ -250,6 +245,7 @@ class ReporteVentasView(APIView):
         datos.update(
             desde=desde,
             hasta=hasta,
+            pedidos_creados=Pedido.objects.filter(filtro_pedidos(inicio, fin, [sede] if sede else None)).count(),
             sede={"id": sede.pk, "nombre": sede.nombre} if sede else None,
             sin_datos=sin_datos,
             mensaje="No hay ventas en el rango seleccionado." if sin_datos else None,

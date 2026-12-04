@@ -223,3 +223,32 @@ def test_solo_el_administrador(centro):
 def test_sede_invalida_o_inexistente(admin):
     assert admin.get(URL, {"sede": "abc"}).status_code == 400
     assert admin.get(URL, {"sede": 99999}).status_code == 404
+
+
+def test_una_misma_fecha_reconcilia_operacion_y_reportes(admin, centro):
+    entregado = _pedido(centro, "P-1", estado=E.ENTREGADO, total="30000", entregado_en_min=40.5)
+    _pedido(centro, "P-2", estado=E.ENTREGADO, total="20000")  # Sin hora de entrega.
+    _pedido(centro, "P-3", estado=E.CANCELADO, total="50000")
+    _pedido(centro, "P-4", estado=E.RECIBIDO, total=None)
+    _pedido(_sede("Cerrada", activa=False), "P-5", total="60000")
+    marca_tardia = HistorialEstadoPedido.objects.create(pedido=entregado, estado=E.ENTREGADO)
+    HistorialEstadoPedido.objects.filter(pk=marca_tardia.pk).update(
+        fecha_hora=timezone.now() + timedelta(minutes=50),
+    )
+    _pedido(centro, "P-6", total="70000", hace_horas=24)
+
+    fecha = timezone.localdate().isoformat()
+    rango = {"desde": fecha, "hasta": fecha}
+    dashboard = admin.get(URL).json()
+    pedidos_del_dia = admin.get("/api/pedidos/resumen-dia/").json()
+    ventas = admin.get("/api/pedidos/reportes/ventas/", rango).json()
+    demanda = admin.get("/api/pedidos/reportes/demanda/", rango).json()
+    tiempos = admin.get("/api/pedidos/reportes/tiempos/", rango).json()
+
+    assert dashboard["pedidos"] == sum(sede["total"] for sede in pedidos_del_dia["sedes"]) == 4
+    assert ventas["pedidos_creados"] == demanda["pedidos_creados"] == tiempos["pedidos_creados"] == 4
+    assert ventas["totales"]["total"] == demanda["totales"]["ventas"] == dashboard["ventas"] == "50000.00"
+    assert ventas["totales"]["pedidos"] == demanda["totales"]["pedidos"] == 2
+    assert tiempos["pedidos_entregados"] == dashboard["entregados"] == 1
+    assert tiempos["pedidos_sin_hora_entrega"] == 1
+    assert tiempos["ciclo_promedio_minutos"] == dashboard["tiempo_promedio_entrega"] == 40.5

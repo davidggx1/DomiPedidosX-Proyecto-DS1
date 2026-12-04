@@ -6,15 +6,10 @@ import {
   DIAS_CORTOS,
   MEDIDAS_DEMANDA,
   intensidadCelda,
-  rangoPorDefecto,
   textoFechasCortas,
   textoHora,
-  validarRango,
 } from '../../utils/reportes.js'
 import Alerta from '../ui/Alerta.jsx'
-import Boton from '../ui/Boton.jsx'
-import CampoTexto from '../ui/CampoTexto.jsx'
-import Selector from '../ui/Selector.jsx'
 import Tarjeta from '../ui/Tarjeta.jsx'
 import Barra from './Barra.jsx'
 import BotonExportar from './BotonExportar.jsx'
@@ -134,13 +129,10 @@ function GraficoBarras({ titulo, filas, etiqueta, medida }) {
 }
 
 // HU-74 · Patrones de demanda: mapa de calor y gráficos por día de la semana y por hora
-export default function ReportePatrones({ sedes }) {
-  const [filtros, setFiltros] = useState(() => ({ ...rangoPorDefecto(), sede: '' }))
-  const [consulta, setConsulta] = useState(filtros)
+export default function ReportePatrones({ consulta }) {
   const [medida, setMedida] = useState('pedidos')
   const [datos, setDatos] = useState(null)
   const [error, setError] = useState(null)
-  const [errorRango, setErrorRango] = useState(null)
   const [consultaCargada, setConsultaCargada] = useState(null)
 
   useEffect(() => {
@@ -163,71 +155,35 @@ export default function ReportePatrones({ sedes }) {
     }
   }, [consulta])
 
-  function cambiar(campo) {
-    return (e) => {
-      setFiltros((actual) => ({ ...actual, [campo]: e.target.value }))
-      setErrorRango(null)
-    }
-  }
-
-  function consultar(e) {
-    e.preventDefault()
-    const problema = validarRango(filtros.desde, filtros.hasta)
-    setErrorRango(problema)
-    if (!problema) setConsulta({ ...filtros })
-  }
-
   const cargando = consultaCargada !== consulta
   // Por hora solo las franjas con pedidos, para que el gráfico no tenga 24 filas vacías
   const horasConDemanda = datos ? datos.por_hora.filter((h) => h.pedidos > 0) : []
 
   return (
     <div className="flex flex-col gap-6">
-      <form onSubmit={consultar} noValidate className="flex flex-wrap items-start gap-3">
-        <CampoTexto
-          etiqueta="Desde"
-          type="date"
-          className="w-40 sm:w-44"
-          value={filtros.desde}
-          max={filtros.hasta || undefined}
-          onChange={cambiar('desde')}
-          error={errorRango}
-        />
-        <CampoTexto
-          etiqueta="Hasta"
-          type="date"
-          className="w-40 sm:w-44"
-          value={filtros.hasta}
-          onChange={cambiar('hasta')}
-        />
-        <Selector
-          etiqueta="Sede"
-          name="sede"
-          value={filtros.sede}
-          onChange={cambiar('sede')}
-          opciones={sedes.map((s) => ({ valor: String(s.id), etiqueta: s.nombre }))}
-          textoVacio="Todas las sedes"
-        />
-        <Boton tipo="submit" className="sm:mt-7" disabled={cargando}>
-          {cargando ? 'Generando…' : 'Generar reporte'}
-        </Boton>
-      </form>
+      {cargando && <p role="status" className="text-texto-suave">Generando reporte…</p>}
+      {!cargando && datos?.pedidos_creados != null && (
+        <p className="text-sm text-texto-suave">
+          Pedidos creados en el período, en cualquier estado{' '}
+          <strong className="text-texto">{datos.pedidos_creados}</strong>
+        </p>
+      )}
 
-      {error && <Alerta tipo="error" titulo={error} />}
+      {!cargando && error && <Alerta tipo="error" titulo={error} />}
 
-      {datos?.sin_datos && (
+      {!cargando && datos?.sin_datos && (
         <Alerta tipo="info" titulo={datos.mensaje}>
-          Prueba con un rango más amplio u otra sede. Solo cuentan los pedidos no cancelados.
+          Prueba con un rango más amplio u otra sede. El reporte incluye pedidos con factura y sin cancelar.
         </Alerta>
       )}
 
-      {datos && !datos.sin_datos && (
+      {!cargando && datos && !datos.sin_datos && (
         <>
           <section aria-label="Resumen" className="grid gap-4 sm:grid-cols-3">
             <Cifra
-              titulo="Pedidos"
+              titulo="Pedidos facturados sin cancelar"
               valor={datos.totales.pedidos}
-              detalle={`${formatearPrecio(datos.totales.ventas)} · ${datos.sede ? datos.sede.nombre : 'Todas las sedes'}`}
+              detalle={`${formatearPrecio(datos.totales.ventas)} · ${datos.sede ? datos.sede.nombre : 'Todas las sedes activas'}`}
             />
             <Cifra
               titulo="Día pico"
